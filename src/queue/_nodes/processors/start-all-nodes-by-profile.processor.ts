@@ -10,16 +10,18 @@ import { AxiosService } from '@common/axios/axios.service';
 import { RawCacheService } from '@common/raw-cache';
 import { CACHE_KEYS, CACHE_KEYS_TTL } from '@libs/contracts/constants';
 
+import { AWG_INTEGRATION_KEY } from '@modules/awg/awg.service';
+import { GetAwgNodePayloadQuery } from '@modules/awg/queries';
 import { ConfigProfileInboundEntity } from '@modules/config-profiles/entities';
 import { GetResolvedIntegrationsQuery } from '@modules/node-integrations/queries/get-resolved-integrations';
 import { mergeNodeIntegrations } from '@modules/node-integrations/utils';
-import { GetQwdttNodePayloadQuery } from '@modules/qwdtt/queries';
-import { QWDTT_INTEGRATION_KEY } from '@modules/qwdtt/qwdtt.service';
 import { NodePluginEntity } from '@modules/node-plugins/entities';
 import { GetAllPluginsQuery } from '@modules/node-plugins/queries/get-all-plugins';
 import { NodesEntity } from '@modules/nodes';
 import { UpdateNodeCommand } from '@modules/nodes/commands/update-node';
 import { FindNodesByCriteriaQuery } from '@modules/nodes/queries/find-nodes-by-criteria';
+import { GetQwdttNodePayloadQuery } from '@modules/qwdtt/queries';
+import { QWDTT_INTEGRATION_KEY } from '@modules/qwdtt/qwdtt.service';
 import { GetPreparedConfigWithUsersQuery } from '@modules/users/queries/get-prepared-config-with-users/get-prepared-config-with-users.query';
 
 import { NodesQueuesService } from '@queue/_nodes';
@@ -204,6 +206,16 @@ export class StartAllNodesByProfileQueueProcessor extends WorkerHost {
                     nodeIntegrations = {
                         ...nodeIntegrations,
                         [QWDTT_INTEGRATION_KEY]: qwdttPayload,
+                    };
+                }
+
+                const awgPayload = await this.queryBus.execute(
+                    new GetAwgNodePayloadQuery(node.uuid),
+                );
+                if (awgPayload) {
+                    nodeIntegrations = {
+                        ...nodeIntegrations,
+                        [AWG_INTEGRATION_KEY]: awgPayload,
                     };
                 }
 

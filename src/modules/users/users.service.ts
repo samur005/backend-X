@@ -20,10 +20,12 @@ import { ERRORS, USERS_STATUS, EVENTS } from '@libs/contracts/constants';
 
 import { UserEvent } from '@integration-modules/notifications/interfaces';
 
+import { SyncAwgSquadAccessCommand } from '@modules/awg/commands/sync-awg-squad-access.command';
 import { AddUserToNodeEvent } from '@modules/nodes/events/add-user-to-node';
 import { AddUsersToNodeEvent } from '@modules/nodes/events/add-users-to-node';
 import { RemoveUserFromNodeEvent } from '@modules/nodes/events/remove-user-from-node';
 import { RemoveUsersFromNodeEvent } from '@modules/nodes/events/remove-users-from-node';
+import { SyncQwdttSquadAccessCommand } from '@modules/qwdtt/commands/sync-qwdtt-squad-access.command';
 import { GetUserSubscriptionRequestHistoryQuery } from '@modules/user-subscription-request-history/queries/get-user-subscription-request-history';
 
 import { UsersQueuesService } from '@queue/_users';
@@ -47,8 +49,6 @@ import {
     ResolveUserResponseModel,
 } from './models';
 import { UsersRepository } from './repositories/users.repository';
-
-import { SyncQwdttSquadAccessCommand } from '@modules/qwdtt/commands/sync-qwdtt-squad-access.command';
 
 @Injectable()
 export class UsersService {
@@ -74,6 +74,11 @@ export class UsersService {
     private async syncQwdttSquadAccess(): Promise<void> {
         try {
             await this.commandBus.execute(new SyncQwdttSquadAccessCommand());
+        } catch (error) {
+            this.logger.error(error);
+        }
+        try {
+            await this.commandBus.execute(new SyncAwgSquadAccessCommand());
         } catch (error) {
             this.logger.error(error);
         }

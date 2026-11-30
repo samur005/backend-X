@@ -44,6 +44,13 @@ import { formatExecutionTime, getTime } from '@common/utils/get-elapsed-time';
 import { GetNodeJwtCommand } from '@modules/keygen/commands/get-node-jwt';
 
 import { fail, ok, TResult } from '../types';
+import {
+    INodeAwgStatusResponse,
+    INodeAwgSyncRequest,
+    INodeAwgSyncResponse,
+    INodeAwgTrafficResponse,
+    NODE_AWG_ROUTES,
+} from './awg-node.contract';
 import { INodeConnectionOpts, INodeRequestOpts, IMtlsOptions } from './axios.interfaces';
 import { MtlsSocksProxyAgent } from './mtls-agent';
 import {
@@ -537,7 +544,6 @@ export class AxiosService {
         });
     }
 
-
     /*
      * QWDTT SIDECAR
      */
@@ -574,6 +580,47 @@ export class AxiosService {
         return this.request<{ response: INodeQwdttTrafficResponse }>({
             label: 'GET QWDTT TRAFFIC',
             path: NODE_QWDTT_ROUTES.TRAFFIC,
+            opts,
+            method: 'get',
+            logAxiosError: false,
+            timeout: 15_000,
+        });
+    }
+
+    /*
+     * AWG SIDECAR
+     */
+
+    public async syncAwg(
+        data: INodeAwgSyncRequest,
+        opts: INodeConnectionOpts,
+    ): Promise<TResult<INodeAwgSyncResponse>> {
+        return this.request<{ response: INodeAwgSyncResponse }>({
+            label: 'SYNC AWG',
+            path: NODE_AWG_ROUTES.SYNC,
+            opts,
+            data,
+            timeout: 30_000,
+        });
+    }
+
+    public async getAwgStatus(opts: INodeConnectionOpts): Promise<TResult<INodeAwgStatusResponse>> {
+        return this.request<{ response: INodeAwgStatusResponse }>({
+            label: 'GET AWG STATUS',
+            path: NODE_AWG_ROUTES.STATUS,
+            opts,
+            method: 'get',
+            logAxiosError: false,
+            timeout: 15_000,
+        });
+    }
+
+    public async getAwgTraffic(
+        opts: INodeConnectionOpts,
+    ): Promise<TResult<INodeAwgTrafficResponse>> {
+        return this.request<{ response: INodeAwgTrafficResponse }>({
+            label: 'GET AWG TRAFFIC',
+            path: NODE_AWG_ROUTES.TRAFFIC,
             opts,
             method: 'get',
             logAxiosError: false,

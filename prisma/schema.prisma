@@ -836,6 +836,14 @@ model AwgPeers {
   // IPv4 tunnel address without a prefix length, as in 3s-ui WgPeer.
   address      String
 
+  // Node counter at the previous poll (NULL = first sighting, count nothing).
+  lastRxBytes     BigInt?   @map("last_rx_bytes")
+  lastTxBytes     BigInt?   @map("last_tx_bytes")
+  // Bytes already charged to the user from this peer (display only).
+  reportedRxBytes BigInt    @default(0) @map("reported_rx_bytes")
+  reportedTxBytes BigInt    @default(0) @map("reported_tx_bytes")
+  lastHandshakeAt DateTime? @map("last_handshake_at")
+
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
 

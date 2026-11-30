@@ -13,13 +13,15 @@ import { CACHE_KEYS, CACHE_KEYS_TTL, EVENTS } from '@libs/contracts/constants';
 
 import { NodeEvent } from '@integration-modules/notifications/interfaces';
 
+import { AWG_INTEGRATION_KEY } from '@modules/awg/awg.service';
+import { GetAwgNodePayloadQuery } from '@modules/awg/queries';
 import { GetResolvedIntegrationsQuery } from '@modules/node-integrations/queries/get-resolved-integrations';
 import { mergeNodeIntegrations } from '@modules/node-integrations/utils';
-import { GetQwdttNodePayloadQuery } from '@modules/qwdtt/queries';
-import { QWDTT_INTEGRATION_KEY } from '@modules/qwdtt/qwdtt.service';
 import { GetPluginByUuidQuery } from '@modules/node-plugins/queries/get-plugin-by-uuid';
 import { UpdateNodeCommand } from '@modules/nodes/commands/update-node';
 import { GetNodeByUuidQuery } from '@modules/nodes/queries/get-node-by-uuid';
+import { GetQwdttNodePayloadQuery } from '@modules/qwdtt/queries';
+import { QWDTT_INTEGRATION_KEY } from '@modules/qwdtt/qwdtt.service';
 import { GetPreparedConfigWithUsersQuery } from '@modules/users/queries/get-prepared-config-with-users';
 
 import { QUEUES_NAMES } from '@queue/queue.enum';
@@ -227,6 +229,14 @@ export class StartNodeProcessor extends WorkerHost {
                 nodeIntegrations = {
                     ...nodeIntegrations,
                     [QWDTT_INTEGRATION_KEY]: qwdttPayload,
+                };
+            }
+
+            const awgPayload = await this.queryBus.execute(new GetAwgNodePayloadQuery(node.uuid));
+            if (awgPayload) {
+                nodeIntegrations = {
+                    ...nodeIntegrations,
+                    [AWG_INTEGRATION_KEY]: awgPayload,
                 };
             }
 

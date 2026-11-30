@@ -42,3 +42,4 @@ export * from './path-params.schema';
 export * from './host-mapper';
 export * from './ssh-terminal.schema';
 export * from './qwdtt.schema';
+export * from './awg.schema';
