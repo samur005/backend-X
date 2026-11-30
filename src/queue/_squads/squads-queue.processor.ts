@@ -1,13 +1,14 @@
-import { SyncQwdttSquadAccessCommand } from '@modules/qwdtt/commands/sync-qwdtt-squad-access.command';
 import { Job } from 'bullmq';
 
 import { Processor, WorkerHost } from '@nestjs/bullmq';
 import { Logger } from '@nestjs/common';
 import { CommandBus, QueryBus } from '@nestjs/cqrs';
 
+import { SyncAwgSquadAccessCommand } from '@modules/awg/commands/sync-awg-squad-access.command';
 import { ExternalSquadBulkActionsCommand } from '@modules/external-squads/commands/external-squad-bulk-actions';
 import { InternalSquadBulkActionsCommand } from '@modules/internal-squads/commands/internal-squad-bulk-actions';
 import { GetAffectedConfigProfilesBySquadUuidQuery } from '@modules/internal-squads/queries/get-affected-config-profiles-by-squad-uuid';
+import { SyncQwdttSquadAccessCommand } from '@modules/qwdtt/commands/sync-qwdtt-squad-access.command';
 
 import { NodesQueuesService } from '@queue/_nodes';
 
@@ -87,6 +88,9 @@ export class SquadsQueueProcessor extends WorkerHost {
 
             await this.restartNodesByConfigProfiles(internalSquadUuid);
             await this.commandBus.execute(new SyncQwdttSquadAccessCommand());
+            await this.commandBus
+                .execute(new SyncAwgSquadAccessCommand())
+                .catch((error) => this.logger.error(`awg squad sync: ${error}`));
 
             return result;
         } catch (error) {
@@ -106,6 +110,9 @@ export class SquadsQueueProcessor extends WorkerHost {
 
             await this.restartNodesByConfigProfiles(internalSquadUuid);
             await this.commandBus.execute(new SyncQwdttSquadAccessCommand());
+            await this.commandBus
+                .execute(new SyncAwgSquadAccessCommand())
+                .catch((error) => this.logger.error(`awg squad sync: ${error}`));
 
             return result;
         } catch (error) {

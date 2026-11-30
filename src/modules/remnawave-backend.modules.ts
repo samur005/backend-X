@@ -6,9 +6,9 @@ import { isRestApi, isScheduler } from '@common/utils/startup-app';
 import { AdminModule } from './admin/admin.module';
 import { ApiTokensModule } from './api-tokens/api-tokens.module';
 import { AuthModule } from './auth/auth.module';
+import { AwgModule } from './awg/awg.module';
 import { ConfigProfileModule } from './config-profiles/config-profile.module';
 import { ConnectionsModule } from './connections/connections.module';
-import { NodeSshModule } from './node-ssh/node-ssh.module';
 import { ExternalSquadModule } from './external-squads/external-squads.module';
 import { HostsModule } from './hosts/hosts.module';
 import { HwidUserDevicesModule } from './hwid-user-devices/hwid-user-devices.module';
@@ -18,12 +18,13 @@ import { KeygenModule } from './keygen/keygen.module';
 import { MetadataModule } from './metadata/metadata.module';
 import { NodeIntegrationModule } from './node-integrations';
 import { NodePluginModule } from './node-plugins';
+import { NodeSshModule } from './node-ssh/node-ssh.module';
 import { NodesUsageHistoryModule } from './nodes-usage-history/nodes-usage-history.module';
 import { NodesUserUsageHistoryModule } from './nodes-user-usage-history/nodes-user-usage-history.module';
 import { NodesModule } from './nodes/nodes.module';
+import { QwdttModule } from './qwdtt/qwdtt.module';
 import { RemnawaveServiceModule } from './remnawave-service/remnawave-service.module';
 import { RemnawaveSettingsModule } from './remnawave-settings/remnawave-settings.module';
-import { QwdttModule } from './qwdtt/qwdtt.module';
 import { SubscriptionPageConfigModule } from './subscription-page-configs/subpage-configs.module';
 import { SubscriptionResponseRulesModule } from './subscription-response-rules/subscription-response-rules.module';
 import { SubscriptionSettingsModule } from './subscription-settings/subscription-settings.module';
@@ -37,6 +38,7 @@ import { UsersModule } from './users/users.module';
     imports: [
         RemnawaveSettingsModule,
         QwdttModule,
+        AwgModule,
         ConditionalModule.registerWhen(AdminModule, () => isRestApi()),
         ConditionalModule.registerWhen(AuthModule, () => isRestApi()),
         ConditionalModule.registerWhen(SubscriptionPageConfigModule, () => isRestApi()),

@@ -15,6 +15,8 @@ import {
 } from '@libs/contracts/api';
 import { GetSubscriptionInfoByShortUuidCommand } from '@libs/contracts/commands';
 
+import { AwgService } from '@modules/awg/awg.service';
+import { QwdttService } from '@modules/qwdtt/qwdtt.service';
 import type { ISRRContext } from '@modules/subscription-response-rules/interfaces';
 import { ResponseRulesEncryptionService } from '@modules/subscription-response-rules/services/response-rules-encryption.service';
 
@@ -29,7 +31,6 @@ import {
     SubscriptionRawResponse,
     SubscriptionWithConfigResponse,
 } from '../models';
-import { QwdttService } from '@modules/qwdtt/qwdtt.service';
 import { SubscriptionService } from '../subscription.service';
 
 @ApiTags(CONTROLLERS_INFO.SUBSCRIPTION.tag)
@@ -40,6 +41,7 @@ export class SubscriptionController {
         private readonly subscriptionService: SubscriptionService,
         private readonly responseRulesEncryptionService: ResponseRulesEncryptionService,
         private readonly qwdttService: QwdttService,
+        private readonly awgService: AwgService,
     ) {}
 
     private async finalizeSubscriptionResponse(
@@ -85,7 +87,6 @@ export class SubscriptionController {
         };
     }
 
-
     @Get([SUBSCRIPTION_ROUTES.GET + '/:shortUuid/qwdtt'])
     async getQwdttSubscription(
         @Param() param: GetSubscriptionByShortUuidParamDto,
@@ -96,6 +97,36 @@ export class SubscriptionController {
             return response.status(404).send('qWDTT subscription not found');
         }
         return response.status(200).type('application/json').send(document);
+    }
+
+    @Get([SUBSCRIPTION_ROUTES.GET + '/:shortUuid/awg'])
+    async getAwgSubscription(
+        @Param() param: GetSubscriptionByShortUuidParamDto,
+        @Res() response: Response,
+    ): Promise<Response> {
+        const document = await this.awgService.getPublicDocument(param.shortUuid);
+        if (!document) {
+            return response.status(404).send('AWG subscription not found');
+        }
+        return response.status(200).type('application/json').send(document);
+    }
+
+    @Get([SUBSCRIPTION_ROUTES.GET + '/:shortUuid/awg/:hostUuid/conf'])
+    async getAwgConf(
+        @Param() param: GetSubscriptionByShortUuidParamDto,
+        @Param('hostUuid') hostUuid: string,
+        @Res() response: Response,
+    ): Promise<Response> {
+        const file = await this.awgService.getPublicConf(param.shortUuid, hostUuid);
+        if (!file) {
+            return response.status(404).send('AWG config not found');
+        }
+        return response
+            .status(200)
+            .type('text/plain; charset=utf-8')
+            .setHeader('Content-Disposition', `attachment; filename="${file.filename}"`)
+            .setHeader('Cache-Control', 'no-store')
+            .send(file.conf);
     }
 
     @Get([SUBSCRIPTION_ROUTES.GET + '/:shortUuid'])

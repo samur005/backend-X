@@ -226,6 +226,21 @@ export const ERRORS = {
         message: 'A qWDTT host must use a public peer address, not a private or local address',
         httpCode: 400,
     },
+    AWG_HOST_NODE_REQUIRED: {
+        code: 'A044A',
+        message: 'An AWG host must be bound to exactly one node',
+        httpCode: 400,
+    },
+    AWG_HOST_PRIVATE_PEER: {
+        code: 'A044B',
+        message: 'An AWG host must use a public peer address, not a private or local address',
+        httpCode: 400,
+    },
+    HOST_SIDECAR_TYPE_CONFLICT: {
+        code: 'A044C',
+        message: 'A host cannot be both qWDTT and AWG',
+        httpCode: 400,
+    },
     HOST_REMARK_ALREADY_EXISTS: {
         code: 'A045',
         message: 'Host remark already exists',
@@ -1338,5 +1353,45 @@ export const ERRORS = {
         code: 'A265',
         message: 'qWDTT node sync error',
         httpCode: 500,
+    },
+    GET_AWG_ERROR: {
+        code: 'A266',
+        message: 'Get AWG error',
+        httpCode: 500,
+    },
+    UPDATE_AWG_ERROR: {
+        code: 'A267',
+        message: 'Update AWG error',
+        httpCode: 500,
+    },
+    AWG_USER_NOT_FOUND: {
+        code: 'A268',
+        message: 'AWG user not found',
+        httpCode: 404,
+    },
+    AWG_NODE_NOT_FOUND: {
+        code: 'A269',
+        message: 'Node for the AWG server not found',
+        httpCode: 404,
+    },
+    AWG_INSTANCE_NOT_FOUND: {
+        code: 'A270',
+        message: 'AWG server not found on this node',
+        httpCode: 404,
+    },
+    AWG_INVALID_CONFIG: {
+        code: 'A271',
+        message: 'Invalid AWG server configuration',
+        httpCode: 400,
+        withMessage: (message: string) => ({
+            code: 'A271',
+            message: `Invalid AWG server configuration: ${message}`,
+            httpCode: 400,
+        }),
+    },
+    AWG_SUBNET_FULL: {
+        code: 'A272',
+        message: 'The AWG subnet has no free addresses left: widen it',
+        httpCode: 400,
     },
 } as const;

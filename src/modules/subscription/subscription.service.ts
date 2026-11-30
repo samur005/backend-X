@@ -17,12 +17,16 @@ import { THwidSettings } from '@libs/contracts/models';
 
 import { UserHwidDeviceEvent } from '@integration-modules/notifications/interfaces';
 
+import { attachAwgToRenderedSubscription } from '@modules/awg/awg-links';
+import { GetAwgUserLinkQuery } from '@modules/awg/queries';
 import { ExternalSquadEntity } from '@modules/external-squads/entities/external-squad.entity';
 import { GetCachedExternalSquadSettingsQuery } from '@modules/external-squads/queries/get-cached-external-squad-settings';
 import { GetCachedTemplateNameQuery } from '@modules/external-squads/queries/get-template-name';
 import { CreateWithAdvisoryLockCommand } from '@modules/hwid-user-devices/commands/create-with-advisory-lock';
 import { HwidUserDeviceEntity } from '@modules/hwid-user-devices/entities/hwid-user-device.entity';
 import { CheckHwidExistsQuery } from '@modules/hwid-user-devices/queries/check-hwid-exists/check-hwid-exists.query';
+import { GetQwdttUserLinkQuery } from '@modules/qwdtt/queries';
+import { attachQwdttToRenderedSubscription } from '@modules/qwdtt/qwdtt-links';
 import type { ISRRContext } from '@modules/subscription-response-rules/interfaces';
 import { ResponseRulesMatcherService } from '@modules/subscription-response-rules/services/response-rules-matcher.service';
 import { SubscriptionSettingsEntity } from '@modules/subscription-settings/entities/subscription-settings.entity';
@@ -40,8 +44,6 @@ import { GetUsersWithPaginationQuery } from '@modules/users/queries/get-users-wi
 
 import { UsersQueuesService } from '@queue/_users/users-queues.service';
 
-import { GetQwdttUserLinkQuery } from '@modules/qwdtt/queries';
-import { attachQwdttToRenderedSubscription } from '@modules/qwdtt/qwdtt-links';
 import { GetHostsForUserQuery } from '../hosts/queries/get-hosts-for-user';
 import { GetSubscriptionsQueryDto } from './dto';
 import {
@@ -296,6 +298,15 @@ export class SubscriptionService {
                     srrContext.matchedResponseType,
                     subscription.subscription,
                     qwdttLinks,
+                );
+            }
+
+            const awgLinks = await this.queryBus.execute(new GetAwgUserLinkQuery(user.response.id));
+            if (awgLinks.length > 0) {
+                subscription.subscription = attachAwgToRenderedSubscription(
+                    srrContext.matchedResponseType,
+                    subscription.subscription,
+                    awgLinks,
                 );
             }
 

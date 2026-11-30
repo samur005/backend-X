@@ -152,4 +152,9 @@ export const CONTROLLERS_INFO = {
         description: 'Manage the qWDTT sidecar, VK hashes and user access.',
         resource: 'qwdtt',
     },
+    AWG: {
+        tag: 'AWG Controller',
+        description: 'Manage AmneziaWG servers on nodes, peers and user access.',
+        resource: 'awg',
+    },
 } as const;
