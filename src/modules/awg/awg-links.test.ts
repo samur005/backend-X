@@ -14,6 +14,7 @@ import {
     attachAwgToYamlConfig,
     awgHostPort,
     awgPublicKey,
+    awgSubscriptionRemark,
     buildAwgClientConfig,
     decodeAwgVpnUri,
     generateAwgKeyPair,
@@ -281,6 +282,51 @@ describe('client config', () => {
         assert.equal(safeAwgFilename('🇳🇱 Нидерланды'), '_');
         assert.equal(safeAwgFilename(''), 'amneziawg');
         assert.equal(safeAwgFilename('NL AWG.1'), 'NL_AWG_1');
+    });
+});
+
+describe('awgSubscriptionRemark', () => {
+    it('takes the name from the host remark and ignores node or settings prefixes', () => {
+        assert.equal(
+            awgSubscriptionRemark({
+                hostRemark: '🇪🇪 Эстония',
+                nodeName: '🇪🇪 Эстония',
+                settingsRemark: 'AmneziaWG',
+            }),
+            '🇪🇪 Эстония',
+        );
+        assert.equal(
+            awgSubscriptionRemark({
+                hostRemark: '  🇪🇪 Эстония · est.antibs.fun  ',
+                nodeName: '🇪🇪 Эстония',
+                settingsRemark: 'AmneziaWG',
+            }),
+            '🇪🇪 Эстония · est.antibs.fun',
+        );
+    });
+
+    it('falls back to the node name, then the settings remark, then AmneziaWG', () => {
+        assert.equal(
+            awgSubscriptionRemark({
+                hostRemark: '   ',
+                nodeName: '🇪🇪 Эстония',
+                settingsRemark: 'AmneziaWG',
+            }),
+            '🇪🇪 Эстония',
+        );
+        assert.equal(
+            awgSubscriptionRemark({ nodeName: '', settingsRemark: 'Custom AWG' }),
+            'Custom AWG',
+        );
+        assert.equal(awgSubscriptionRemark({}), 'AmneziaWG');
+        assert.notEqual(
+            awgSubscriptionRemark({
+                hostRemark: '🇪🇪 Эстония',
+                nodeName: '🇪🇪 Эстония',
+                settingsRemark: 'AmneziaWG',
+            }),
+            'AmneziaWG 🇪🇪 Эстония · est.antibs.fun',
+        );
     });
 });
 

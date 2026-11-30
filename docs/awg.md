@@ -150,3 +150,8 @@ plus `tx` (download) to the user's used traffic and to
   endpoint comes from the host address and port, then the instance
   `endpoint`, then the node address, and a private node address is never
   used.
+- Profile name (`.conf` comment, `vpn://` `description`, JSON
+  `profiles[].name`): the host's `remark`, same as regular and qWDTT hosts.
+  If that is empty or there is no `is_awg` host yet, the name falls back to
+  the node name, then the global AWG settings remark (`AmneziaWG` by
+  default). It is not composed as `AmneziaWG <node> · <address>`.
