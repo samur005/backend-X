@@ -36,6 +36,7 @@ import {
 import { createHashViaRemotePanel } from './qwdtt-remote';
 import { ICreatedCall, QwdttVkClient, VkTransportError } from './qwdtt-vk';
 import { QwdttRepository, QwdttUserWithProfile } from './qwdtt.repository';
+import { qwdttCounterDelta } from './qwdtt-traffic';
 
 const DEAD_THRESHOLD = 2;
 export const QWDTT_INTEGRATION_KEY = 'qwdtt';
@@ -524,6 +525,7 @@ export class QwdttService {
         const users = await this.repository.listUsers();
         const byPassword = new Map(users.map((row) => [row.password, row]));
         const nodes = await this.repository.findNodesByUuids(settings.nodeUuids);
+        const changedUsers = new Set<bigint>();
         for (const node of nodes) {
             if (node.isDisabled) {
                 continue;
@@ -533,28 +535,29 @@ export class QwdttService {
                 this.logger.warn(`qwdtt: traffic from ${node.name}: ${result.message ?? 'failed'}`);
                 continue;
             }
+            const baselines = await this.repository.getNodeTrafficBaselines(node.id);
             for (const entry of result.response.users) {
                 const row = byPassword.get(entry.password);
                 if (!row) {
                     continue;
                 }
-                const up = BigInt(entry.upBytes);
-                const down = BigInt(entry.downBytes);
-                const prevUp = row.reportedUpBytes;
-                const prevDown = row.reportedDownBytes;
-                const deltaUp = up >= prevUp ? up - prevUp : 0n;
-                const deltaDown = down >= prevDown ? down - prevDown : 0n;
-                const delta = deltaUp + deltaDown;
+                const cur = { up: BigInt(entry.upBytes), down: BigInt(entry.downBytes) };
+                const prev = baselines.get(row.userId);
+                const delta = qwdttCounterDelta(prev, cur);
                 if (delta > 0n) {
                     await this.repository.addUserTraffic(row.userId, delta, node.uuid);
                     await this.repository.addNodeUserUsage(node.id, row.userId, delta);
                 }
-                if (up !== prevUp || down !== prevDown) {
-                    await this.repository.updateReportedTraffic(row.userId, up, down);
-                    row.reportedUpBytes = up;
-                    row.reportedDownBytes = down;
+                if (!prev || prev.up !== cur.up || prev.down !== cur.down) {
+                    await this.repository.setNodeTrafficBaseline(row.userId, node.id, cur.up, cur.down);
+                    changedUsers.add(row.userId);
                 }
             }
+        }
+        // qwdtt_users.reported_* is display-only: the sum over all nodes.
+        for (const userId of changedUsers) {
+            const sum = await this.repository.sumNodeTraffic(userId);
+            await this.repository.updateReportedTraffic(userId, sum.up, sum.down);
         }
     }
 
