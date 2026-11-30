@@ -11,9 +11,9 @@ permissions:
 
 env:
   GHCR_IMAGE: ghcr.io/samur005/backend-x
-  FRONTEND_URL: https://github.com/samur005/frontend-X/releases/download/3.4.11-x.8/remnawave-frontend.zip
+  FRONTEND_URL: https://github.com/samur005/frontend-X/releases/download/3.4.11-x.9/remnawave-frontend.zip
   FRONTEND_REPO: samur005/frontend-X
-  FRONTEND_TAG: 3.4.11-x.8
+  FRONTEND_TAG: 3.4.11-x.9
 
 jobs:
   build-docker-images:
@@ -53,7 +53,7 @@ jobs:
         run: |
           echo "version=$(jq -r .version package.json)" >> "$GITHUB_OUTPUT"
           echo "build_time=$(date -u +'%Y-%m-%dT%H:%M:%SZ')" >> "$GITHUB_OUTPUT"
-          frontend_commit=$(gh api "repos/${FRONTEND_REPO}/git/ref/tags/${FRONTEND_TAG}" --jq '.object.sha' || true)
+          frontend_commit=$(gh api "repos/${FRONTEND_REPO}/commits/${FRONTEND_TAG}" --jq '.sha' || true)
           if [ -z "$frontend_commit" ] || [ "$frontend_commit" = "null" ]; then
             frontend_commit=$(gh api "repos/${FRONTEND_REPO}/releases/tags/${FRONTEND_TAG}" --jq '.target_commitish' || true)
           fi
