@@ -385,7 +385,7 @@ describe('AwgService subscription', () => {
         assert.equal(links.length, 1);
         const env = decodeAwgVpnUri(links[0]) as any;
         assert.equal(env.hostName, '203.0.113.10');
-        assert.equal(env.description, 'AmneziaWG NL');
+        assert.equal(env.description, 'NL');
     });
 
     it('skips nodes with a private address unless an endpoint is set', async () => {
@@ -413,11 +413,40 @@ describe('AwgService subscription', () => {
         assert.equal(doc.profiles.length, 1);
         assert.equal(doc.profiles[0].name, 'NL AWG');
         assert.equal(doc.profiles[0].endpoint, 'nl.example.com:443');
+        const env = decodeAwgVpnUri(doc.profiles[0].vpn) as {
+            description: string;
+            hostName: string;
+        };
+        assert.equal(env.description, 'NL AWG');
+        assert.equal(env.hostName, 'nl.example.com');
+        assert.notEqual(env.description, `AmneziaWG NL · ${env.hostName}`);
         const file = await service.getPublicConf('aliceSub', HOST_UUID);
         assert.equal(file?.filename, 'NL_AWG.conf');
         assert.ok(file?.conf.includes('Endpoint = nl.example.com:443'));
         assert.ok(file?.conf.includes(`PrivateKey = ${repo.peers[0].privateKey}`));
         assert.equal(await service.getPublicConf('aliceSub', randomUUID()), null);
+    });
+
+    it('uses the is_awg host remark as the vpn:// description, not AmneziaWG + node + address', async () => {
+        await service.upsertInstance({ nodeUuid: NODE_UUID });
+        repo.nodes[0].name = '🇪🇪 Эстония';
+        repo.hosts.push({
+            uuid: HOST_UUID,
+            remark: '🇪🇪 Эстония',
+            address: 'est.antibs.fun',
+            port: 51820,
+            isDisabled: false,
+            isHidden: false,
+            internalSquadsMode: 'DENY',
+            internalSquads: [],
+            nodes: [NODE_UUID],
+        });
+        const links = await service.getPublicLinksForUser(1n);
+        assert.equal(links.length, 1);
+        const env = decodeAwgVpnUri(links[0]) as { description: string; hostName: string };
+        assert.equal(env.hostName, 'est.antibs.fun');
+        assert.equal(env.description, '🇪🇪 Эстония');
+        assert.notEqual(env.description, 'AmneziaWG 🇪🇪 Эстония · est.antibs.fun');
     });
 
     it('returns nothing for users without access, inactive users or when AWG is off', async () => {

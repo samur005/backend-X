@@ -34,6 +34,7 @@ import {
 } from './awg-config';
 import {
     allocateAwgAddress,
+    awgSubscriptionRemark,
     buildAwgClientConfig,
     generateAwgKeyPair,
     generateAwgPresharedKey,
@@ -820,12 +821,17 @@ export class AwgService {
             if (!resolved) {
                 continue;
             }
-            const built = this.tryBuild(peer, resolved.endpoint, host.remark);
+            const remark = awgSubscriptionRemark({
+                hostRemark: host.remark,
+                nodeName: bound.node.name,
+                settingsRemark: settings.remark,
+            });
+            const built = this.tryBuild(peer, resolved.endpoint, remark);
             if (built) {
                 out.push({
                     ...built,
                     hostUuid: host.uuid,
-                    remark: host.remark,
+                    remark,
                     nodeUuid: bound.nodeUuid,
                 });
             }
@@ -853,7 +859,10 @@ export class AwgService {
             if (!resolved) {
                 continue;
             }
-            const remark = `${settings.remark || 'AmneziaWG'} ${peer.instance.node.name}`.trim();
+            const remark = awgSubscriptionRemark({
+                nodeName: peer.instance.node.name,
+                settingsRemark: settings.remark,
+            });
             const built = this.tryBuild(peer, resolved.endpoint, remark);
             if (built) {
                 out.push({

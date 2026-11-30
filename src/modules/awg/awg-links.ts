@@ -155,6 +155,33 @@ export function safeAwgFilename(name: string, fallback = 'amneziawg'): string {
     return out.slice(0, 40);
 }
 
+/**
+ * Display name for one AWG profile in a subscription (.conf comment,
+ * vpn:// `description`, JSON `profiles[].name`, filename).
+ *
+ * Prefer the host remark (same field regular and qWDTT hosts use). Only if
+ * that is missing do we fall back to the node name, then the global AWG
+ * settings remark. Do not prefix "AmneziaWG" or append " · <address>" —
+ * clients already have the endpoint as hostName, and a composed string
+ * like "AmneziaWG 🇪🇪 Эстония · est.antibs.fun" is what this avoids.
+ */
+export function awgSubscriptionRemark(input: {
+    hostRemark?: string | null;
+    nodeName?: string | null;
+    settingsRemark?: string | null;
+}): string {
+    const host = (input.hostRemark ?? '').trim();
+    if (host) {
+        return host;
+    }
+    const node = (input.nodeName ?? '').trim();
+    if (node) {
+        return node;
+    }
+    const settings = (input.settingsRemark ?? '').trim();
+    return settings || 'AmneziaWG';
+}
+
 export interface IAwgClientServer {
     publicKey: string;
     listenPort: number;
