@@ -78,6 +78,7 @@ model Users {
   traffic                        UserTraffic?
   qwdttAccess                    QwdttUsers?
   awgPeers                       AwgPeers[]
+  qwdttNodeTraffic               QwdttUserNodeTraffic[]
 
   externalSquad ExternalSquads? @relation(fields: [externalSquadUuid], references: [uuid], onDelete: SetNull)
 
@@ -217,6 +218,8 @@ model Nodes {
   activeConfigProfile ConfigProfiles? @relation(fields: [activeConfigProfileUuid], references: [uuid], onDelete: SetNull)
   provider            InfraProviders? @relation(fields: [providerUuid], references: [uuid], onDelete: SetNull)
   activePlugin        NodePlugin?     @relation(fields: [activePluginUuid], references: [uuid], onDelete: SetNull)
+
+  qwdttUserTraffic QwdttUserNodeTraffic[]
 
   @@index([id])
   @@map("nodes")
@@ -843,4 +846,22 @@ model AwgPeers {
   @@unique([instanceUuid, address])
   @@index([userId])
   @@map("awg_peers")
+}
+
+/// Last cumulative qWDTT counters reported by each node for each user.
+/// Every node keeps its own counters in passwords.json, so the delta has
+/// to be computed per (user, node) pair; a single per-user baseline made
+/// nodes overwrite each other and re-added the whole counter every poll.
+model QwdttUserNodeTraffic {
+  userId    BigInt   @map("user_id")
+  nodeId    BigInt   @map("node_id")
+  upBytes   BigInt   @default(0) @map("up_bytes")
+  downBytes BigInt   @default(0) @map("down_bytes")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+
+  user Users @relation(fields: [userId], references: [id], onDelete: Cascade)
+  node Nodes @relation(fields: [nodeId], references: [id], onDelete: Cascade)
+
+  @@id([userId, nodeId])
+  @@map("qwdtt_user_node_traffic")
 }

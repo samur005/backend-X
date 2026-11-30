@@ -193,6 +193,32 @@ export class QwdttRepository {
         });
     }
 
+    public async getNodeTrafficBaselines(nodeId: bigint): Promise<Map<bigint, { up: bigint; down: bigint }>> {
+        const rows = await this.prisma.tx.qwdttUserNodeTraffic.findMany({ where: { nodeId } });
+        return new Map(rows.map((row) => [row.userId, { up: row.upBytes, down: row.downBytes }]));
+    }
+
+    public async setNodeTrafficBaseline(
+        userId: bigint,
+        nodeId: bigint,
+        upBytes: bigint,
+        downBytes: bigint,
+    ): Promise<void> {
+        await this.prisma.tx.qwdttUserNodeTraffic.upsert({
+            where: { userId_nodeId: { userId, nodeId } },
+            create: { userId, nodeId, upBytes, downBytes },
+            update: { upBytes, downBytes },
+        });
+    }
+
+    public async sumNodeTraffic(userId: bigint): Promise<{ up: bigint; down: bigint }> {
+        const agg = await this.prisma.tx.qwdttUserNodeTraffic.aggregate({
+            where: { userId },
+            _sum: { upBytes: true, downBytes: true },
+        });
+        return { up: agg._sum.upBytes ?? 0n, down: agg._sum.downBytes ?? 0n };
+    }
+
     public async addUserTraffic(userId: bigint, delta: bigint, nodeUuid?: string | null) {
         if (delta <= 0n) {
             return;

@@ -15,10 +15,10 @@ again before a later phase mentions or bundles it.
 
 Additive Prisma migrations only (no DROP, no volume wipes):
 
-1. `20261127120000_add_awg` — tables `awg_settings`, `awg_instances`, `awg_peers`
-2. `20261127120100_add_awg_to_internal_squads` — `internal_squads.include_awg`
+1. `20261201120000_add_awg` — tables `awg_settings`, `awg_instances`, `awg_peers`
+2. `20261201120100_add_awg_to_internal_squads` — `internal_squads.include_awg`
    boolean not null default false
-3. `20261127120200_add_awg_hosts` — `hosts.is_awg` boolean not null default false
+3. `20261201120200_add_awg_hosts` — `hosts.is_awg` boolean not null default false
 
 | Entity                        | Purpose                                                                                                                                                                                                                                     |
 | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
