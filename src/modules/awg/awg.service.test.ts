@@ -504,6 +504,61 @@ describe('AwgService subscription', () => {
         assert.equal(lastSyncFor('203.0.113.10').peers.length, 2);
     });
 
+    it('getUserLink returns the same .conf profiles as the public subscription', async () => {
+        await service.upsertInstance({ nodeUuid: NODE_UUID });
+        repo.hosts.push({
+            uuid: HOST_UUID,
+            remark: 'NL AWG',
+            address: 'nl.example.com',
+            port: 443,
+            isDisabled: false,
+            isHidden: false,
+            internalSquadsMode: 'DENY',
+            internalSquads: [],
+            nodes: [NODE_UUID],
+        });
+        const res = await service.getUserLink(1);
+        assert.ok(res.isOk);
+        const body = (res as any).response;
+        assert.equal(body.configs.length, 1);
+        assert.equal(body.configs[0].remark, 'NL AWG');
+        assert.equal(body.configs[0].filename, 'NL_AWG.conf');
+        assert.equal(body.configs[0].hostUuid, HOST_UUID);
+        assert.equal(body.configs[0].endpoint, 'nl.example.com:443');
+        assert.ok(body.configs[0].conf.includes('Endpoint = nl.example.com:443'));
+        assert.ok(body.configs[0].conf.includes(`PrivateKey = ${repo.peers[0].privateKey}`));
+        assert.equal(body.link, body.configs[0].vpn);
+        assert.equal(body.link, (await service.getPublicLinksForUser(1n))[0]);
+    });
+
+    it('getUserLink returns [] for a user without AWG peers and 404 for an unknown user', async () => {
+        await service.upsertInstance({ nodeUuid: NODE_UUID });
+        const empty = await service.getUserLink(2);
+        assert.ok(empty.isOk);
+        assert.deepEqual((empty as any).response, { link: '', configs: [] });
+        const missing = await service.getUserLink(999);
+        assert.equal(missing.isOk, false);
+        assert.equal((missing as any).code, 'A268');
+    });
+
+    it('getUserLink does not fall back to a raw node profile when the host is out of squad', async () => {
+        await service.upsertInstance({ nodeUuid: NODE_UUID });
+        repo.hosts.push({
+            uuid: HOST_UUID,
+            remark: 'NL AWG',
+            address: 'nl.example.com',
+            port: 443,
+            isDisabled: false,
+            isHidden: false,
+            internalSquadsMode: 'ALLOW_ONLY',
+            internalSquads: [{ squadUuid: 'other-squad' }],
+            nodes: [NODE_UUID],
+        });
+        const res = await service.getUserLink(1);
+        assert.ok(res.isOk);
+        assert.deepEqual((res as any).response, { link: '', configs: [] });
+    });
+
     it('masks keys in the admin preview', async () => {
         await service.upsertInstance({ nodeUuid: NODE_UUID });
         const res = await service.getAdminSubscriptionPreview();

@@ -363,9 +363,15 @@ export class AwgService {
     ): Promise<TResult<GetAwgUserLinkCommand.Response['response']>> {
         try {
             const user = await this.repository.findUserById(BigInt(userId));
-            const peers = user ? await this.repository.listPeersByUser(user.id) : [];
-            if (!user || peers.length === 0) {
+            if (!user) {
                 return fail(ERRORS.AWG_USER_NOT_FOUND);
+            }
+            // Existing users without AWG access get an empty list so the panel
+            // can open Connection keys without a 404. Visibility still comes
+            // from buildUserConfigs (hosts, squads, disabled/hidden).
+            const peers = await this.repository.listPeersByUser(user.id);
+            if (peers.length === 0) {
+                return ok({ link: '', configs: [] });
             }
             const settings = await this.repository.getOrCreateSettings();
             const configs = await this.buildUserConfigs(settings, user, peers);
