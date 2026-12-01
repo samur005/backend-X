@@ -836,12 +836,13 @@ export class AwgService {
                 });
             }
         }
-        if (out.length > 0) {
+        // Once any is_awg host exists, disabled / hidden / out-of-squad hosts
+        // must be respected: do not fall back to a raw node profile.
+        if (hosts.length > 0) {
             return out;
         }
 
-        // No is_awg host yet: one profile per node with a peer (qWDTT falls back
-        // to the node's public address the same way).
+        // No is_awg host configured yet: one profile per node with a peer.
         for (const peer of live) {
             if (peer.instance.node.isDisabled) {
                 continue;

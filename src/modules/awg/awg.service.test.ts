@@ -427,6 +427,43 @@ describe('AwgService subscription', () => {
         assert.equal(await service.getPublicConf('aliceSub', randomUUID()), null);
     });
 
+    it('does not fall back to a raw node profile when every is_awg host is disabled', async () => {
+        await service.upsertInstance({ nodeUuid: NODE_UUID });
+        repo.hosts.push({
+            uuid: HOST_UUID,
+            remark: 'NL AWG',
+            address: 'nl.example.com',
+            port: 443,
+            isDisabled: true,
+            isHidden: false,
+            internalSquadsMode: 'DENY',
+            internalSquads: [],
+            nodes: [NODE_UUID],
+        });
+        assert.deepEqual(await service.getPublicLinksForUser(1n), []);
+        assert.equal(await service.getPublicDocument('aliceSub'), null);
+    });
+
+    it('does not fall back when the is_awg host is hidden or not in the user squad', async () => {
+        await service.upsertInstance({ nodeUuid: NODE_UUID });
+        repo.hosts.push({
+            uuid: HOST_UUID,
+            remark: 'NL AWG',
+            address: 'nl.example.com',
+            port: 443,
+            isDisabled: false,
+            isHidden: true,
+            internalSquadsMode: 'DENY',
+            internalSquads: [],
+            nodes: [NODE_UUID],
+        });
+        assert.deepEqual(await service.getPublicLinksForUser(1n), []);
+        repo.hosts[0].isHidden = false;
+        repo.hosts[0].internalSquadsMode = 'ALLOW_ONLY';
+        repo.hosts[0].internalSquads = [{ squadUuid: 'other-squad' }];
+        assert.deepEqual(await service.getPublicLinksForUser(1n), []);
+    });
+
     it('uses the is_awg host remark as the vpn:// description, not AmneziaWG + node + address', async () => {
         await service.upsertInstance({ nodeUuid: NODE_UUID });
         repo.nodes[0].name = '🇪🇪 Эстония';

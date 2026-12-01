@@ -697,7 +697,9 @@ export class QwdttService {
             });
         }
 
-        if (fromHosts.length > 0) {
+        // Once any is_qwdtt host exists, disabled / hidden / out-of-squad hosts
+        // must be respected: do not fall back to the node's public address.
+        if (hosts.length > 0) {
             return fromHosts;
         }
 
