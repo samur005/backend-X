@@ -20,6 +20,8 @@ import { GetAllPluginsQuery } from '@modules/node-plugins/queries/get-all-plugin
 import { NodesEntity } from '@modules/nodes';
 import { UpdateNodeCommand } from '@modules/nodes/commands/update-node';
 import { FindNodesByCriteriaQuery } from '@modules/nodes/queries/find-nodes-by-criteria';
+import { OLCRTC_INTEGRATION_KEY } from '@modules/olcrtc/olcrtc.service';
+import { GetOlcrtcNodePayloadQuery } from '@modules/olcrtc/queries';
 import { GetQwdttNodePayloadQuery } from '@modules/qwdtt/queries';
 import { QWDTT_INTEGRATION_KEY } from '@modules/qwdtt/qwdtt.service';
 import { GetPreparedConfigWithUsersQuery } from '@modules/users/queries/get-prepared-config-with-users/get-prepared-config-with-users.query';
@@ -216,6 +218,16 @@ export class StartAllNodesByProfileQueueProcessor extends WorkerHost {
                     nodeIntegrations = {
                         ...nodeIntegrations,
                         [AWG_INTEGRATION_KEY]: awgPayload,
+                    };
+                }
+
+                const olcrtcPayload = await this.queryBus.execute(
+                    new GetOlcrtcNodePayloadQuery(node.uuid),
+                );
+                if (olcrtcPayload) {
+                    nodeIntegrations = {
+                        ...nodeIntegrations,
+                        [OLCRTC_INTEGRATION_KEY]: olcrtcPayload,
                     };
                 }
 

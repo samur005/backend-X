@@ -43,3 +43,4 @@ export * from './host-mapper';
 export * from './ssh-terminal.schema';
 export * from './qwdtt.schema';
 export * from './awg.schema';
+export * from './olcrtc.schema';

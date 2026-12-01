@@ -25,6 +25,8 @@ import { GetCachedTemplateNameQuery } from '@modules/external-squads/queries/get
 import { CreateWithAdvisoryLockCommand } from '@modules/hwid-user-devices/commands/create-with-advisory-lock';
 import { HwidUserDeviceEntity } from '@modules/hwid-user-devices/entities/hwid-user-device.entity';
 import { CheckHwidExistsQuery } from '@modules/hwid-user-devices/queries/check-hwid-exists/check-hwid-exists.query';
+import { attachOlcrtcToRenderedSubscription } from '@modules/olcrtc/olcrtc-links';
+import { GetOlcrtcUserLinksQuery } from '@modules/olcrtc/queries';
 import { GetQwdttUserLinkQuery } from '@modules/qwdtt/queries';
 import { attachQwdttToRenderedSubscription } from '@modules/qwdtt/qwdtt-links';
 import type { ISRRContext } from '@modules/subscription-response-rules/interfaces';
@@ -307,6 +309,20 @@ export class SubscriptionService {
                     srrContext.matchedResponseType,
                     subscription.subscription,
                     awgLinks,
+                );
+            }
+
+            const olcrtcLinks = await this.queryBus
+                .execute(new GetOlcrtcUserLinksQuery(user.response.id))
+                .catch((error: unknown) => {
+                    this.logger.warn(`olcrtc links: ${error}`);
+                    return [] as string[];
+                });
+            if (olcrtcLinks.length > 0) {
+                subscription.subscription = attachOlcrtcToRenderedSubscription(
+                    srrContext.matchedResponseType,
+                    subscription.subscription,
+                    olcrtcLinks,
                 );
             }
 

@@ -157,4 +157,9 @@ export const CONTROLLERS_INFO = {
         description: 'Manage AmneziaWG servers on nodes, peers and user access.',
         resource: 'awg',
     },
+    OLCRTC: {
+        tag: 'olcRTC Controller',
+        description: 'Manage olcRTC servers on nodes, rooms, per-user keys and status.',
+        resource: 'olcrtc',
+    },
 } as const;

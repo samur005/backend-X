@@ -238,7 +238,12 @@ export const ERRORS = {
     },
     HOST_SIDECAR_TYPE_CONFLICT: {
         code: 'A044C',
-        message: 'A host cannot be both qWDTT and AWG',
+        message: 'A host can be only one of qWDTT, AWG or olcRTC',
+        httpCode: 400,
+    },
+    OLCRTC_HOST_NODE_REQUIRED: {
+        code: 'A044D',
+        message: 'An olcRTC host must be bound to exactly one node',
         httpCode: 400,
     },
     HOST_REMARK_ALREADY_EXISTS: {
@@ -1393,5 +1398,55 @@ export const ERRORS = {
         code: 'A272',
         message: 'The AWG subnet has no free addresses left: widen it',
         httpCode: 400,
+    },
+    GET_OLCRTC_ERROR: {
+        code: 'A273',
+        message: 'Get olcRTC error',
+        httpCode: 500,
+    },
+    UPDATE_OLCRTC_ERROR: {
+        code: 'A274',
+        message: 'Update olcRTC error',
+        httpCode: 500,
+    },
+    OLCRTC_SERVER_NOT_FOUND: {
+        code: 'A275',
+        message: 'olcRTC server not found',
+        httpCode: 404,
+    },
+    OLCRTC_NODE_NOT_FOUND: {
+        code: 'A276',
+        message: 'Node for the olcRTC server not found',
+        httpCode: 404,
+    },
+    OLCRTC_INVALID_CONFIG: {
+        code: 'A277',
+        message: 'Invalid olcRTC server configuration',
+        httpCode: 400,
+        withMessage: (message: string) => ({
+            code: 'A277',
+            message: `Invalid olcRTC server configuration: ${message}`,
+            httpCode: 400,
+        }),
+    },
+    OLCRTC_USER_NOT_FOUND: {
+        code: 'A278',
+        message: 'olcRTC user not found',
+        httpCode: 404,
+    },
+    OLCRTC_SERVER_ALREADY_EXISTS: {
+        code: 'A279',
+        message: 'This node already has an olcRTC server',
+        httpCode: 409,
+    },
+    OLCRTC_ROOM_GENERATION_FAILED: {
+        code: 'A280',
+        message: 'olcRTC room generation failed',
+        httpCode: 502,
+        withMessage: (message: string) => ({
+            code: 'A280',
+            message: `olcRTC room generation failed: ${message}`,
+            httpCode: 502,
+        }),
     },
 } as const;

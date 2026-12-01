@@ -79,6 +79,8 @@ model Users {
   qwdttAccess                    QwdttUsers?
   awgPeers                       AwgPeers[]
   qwdttNodeTraffic               QwdttUserNodeTraffic[]
+  olcrtcPeer                     OlcrtcPeers?
+  olcrtcNodeTraffic              OlcrtcUserNodeTraffic[]
 
   externalSquad ExternalSquads? @relation(fields: [externalSquadUuid], references: [uuid], onDelete: SetNull)
 
@@ -220,6 +222,8 @@ model Nodes {
   activePlugin        NodePlugin?     @relation(fields: [activePluginUuid], references: [uuid], onDelete: SetNull)
 
   qwdttUserTraffic QwdttUserNodeTraffic[]
+  olcrtcServer     OlcrtcServers?
+  olcrtcTraffic    OlcrtcUserNodeTraffic[]
 
   @@index([id])
   @@map("nodes")
@@ -316,6 +320,9 @@ model Hosts {
   // AWG is also not an Xray inbound. Same subscription-face pattern as isQwdtt.
   // Client private keys must not be stored on the host (they live on awg_peers).
   isAwg Boolean @default(false) @map("is_awg")
+  // olcRTC is not an Xray inbound either: the host is the subscription face of
+  // the olcrtc server on its one bound node. Per-user keys live on olcrtc_peers.
+  isOlcrtc Boolean @default(false) @map("is_olcrtc")
 
   configProfileInbounds ConfigProfileInbounds? @relation(fields: [configProfileInboundUuid], references: [uuid], onDelete: SetNull)
   configProfiles        ConfigProfiles?        @relation(fields: [configProfileUuid], references: [uuid], onDelete: SetNull)
@@ -872,4 +879,87 @@ model QwdttUserNodeTraffic {
 
   @@id([userId, nodeId])
   @@map("qwdtt_user_node_traffic")
+}
+
+/// olcRTC (ghostlane-project/olcrtc, Apache-2.0) global settings, one row.
+model OlcrtcSettings {
+  id                   Int      @id @default(1) @map("id")
+  enabled              Boolean  @default(false) @map("enabled")
+  remark               String   @default("olcRTC") @map("remark")
+  defaultProvider      String   @default("jitsi") @map("default_provider")
+  // Empty = the provider's default transport.
+  defaultTransport     String   @default("") @map("default_transport")
+  autoGenerateRooms    Boolean  @default(true) @map("auto_generate_rooms")
+  defaultJitsiInstance String   @default("meet.egovm.ru") @map("default_jitsi_instance")
+  dns                  String   @default("8.8.8.8:53") @map("dns")
+  maxSessionDuration   String   @default("") @map("max_session_duration")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+
+  @@map("olcrtc_settings")
+}
+
+/// One olcRTC server (sidecar) per node.
+model OlcrtcServers {
+  uuid               String  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  nodeUuid           String  @unique @map("node_uuid") @db.Uuid
+  enabled            Boolean @default(true) @map("enabled")
+  provider           String  @default("jitsi") @map("provider")
+  // Empty = the provider's default transport.
+  transport          String  @default("") @map("transport")
+  roomId             String  @default("") @map("room_id")
+  autoGenerateRoom   Boolean @default(true) @map("auto_generate_room")
+  jitsiInstance      String  @default("") @map("jitsi_instance")
+  // auth.token for wbstream / max. Never the VK organizer token (that one is transient).
+  authToken          String  @default("") @map("auth_token")
+  dns                String  @default("") @map("dns")
+  maxSessionDuration String  @default("") @map("max_session_duration")
+  dtlsProfile        String  @default("") @map("dtls_profile")
+  statsPort          Int     @default(18970) @map("stats_port")
+  // { vp8?: {...}, sei?: {...}, video?: {...} } as the node contract names them.
+  transportOptions   Json    @default("{}") @map("transport_options")
+  debug              Boolean @default(false) @map("debug")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+
+  node Nodes @relation(fields: [nodeUuid], references: [uuid], onDelete: Cascade)
+
+  @@map("olcrtc_servers")
+}
+
+/// One 64-hex olcRTC key per user, shared by every olcRTC server.
+model OlcrtcPeers {
+  uuid    String  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId  BigInt  @unique @map("user_id")
+  key     String  @unique @map("key")
+  enabled Boolean @default(true) @map("enabled")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+
+  user Users @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("olcrtc_peers")
+}
+
+/// Last cumulative olcRTC counters each node reported for each user. Every
+/// node's olcrtc process counts on its own, so the baseline is per (user, node):
+/// last_* NULL = not seen yet (count nothing), lower than before = the process
+/// restarted (count from zero). reported_* is what was charged (display only).
+model OlcrtcUserNodeTraffic {
+  userId          BigInt   @map("user_id")
+  nodeId          BigInt   @map("node_id")
+  lastRxBytes     BigInt?  @map("last_rx_bytes")
+  lastTxBytes     BigInt?  @map("last_tx_bytes")
+  reportedRxBytes BigInt   @default(0) @map("reported_rx_bytes")
+  reportedTxBytes BigInt   @default(0) @map("reported_tx_bytes")
+  updatedAt       DateTime @default(now()) @updatedAt @map("updated_at")
+
+  user Users @relation(fields: [userId], references: [id], onDelete: Cascade)
+  node Nodes @relation(fields: [nodeId], references: [id], onDelete: Cascade)
+
+  @@id([userId, nodeId])
+  @@map("olcrtc_user_node_traffic")
 }

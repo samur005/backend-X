@@ -35,6 +35,7 @@
     "check": "oxfmt --check && oxlint",
     "test:qwdtt": "bun test src/modules/qwdtt/*.test.ts",
     "test:awg": "bun test src/modules/awg/*.test.ts",
+    "test:olcrtc": "bun test src/modules/olcrtc/*.test.ts",
     "fix": "oxfmt && oxlint --fix"
   },
   "dependencies": {

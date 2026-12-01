@@ -1,6 +1,7 @@
 import { AwgTask } from './awg/awg.task';
 import { ExportNodeConnectionsTask } from './export-node-connections/export-node-connections.task';
 import { NodeHealthCheckTask } from './node-health-check/node-health-check.task';
+import { OlcrtcTask } from './olcrtc/olcrtc.task';
 import { QwdttTask } from './qwdtt/qwdtt.task';
 import { RecordNodesUsageTask } from './record-nodes-usage/record-nodes-usage.task';
 import { RecordUserUsageTask } from './record-user-usage/record-user-usage.task';
@@ -18,4 +19,5 @@ export const ENQUEUE_SERVICES = [
     ...SERVICE_JOBS_TASKS,
     QwdttTask,
     AwgTask,
+    OlcrtcTask,
 ];

@@ -32,6 +32,7 @@ export namespace CreateHostCommand {
                 .optional(),
             isQwdtt: z.optional(z.boolean().default(false)),
             isAwg: z.optional(z.boolean().default(false)),
+            isOlcrtc: z.optional(z.boolean().default(false)),
             remark: z.string().min(1).max(100),
 
             address: z.string(),
@@ -83,21 +84,26 @@ export namespace CreateHostCommand {
             internalSquads: HostInternalSquadsSchema.optional(),
         })
         .superRefine((value, ctx) => {
-            if (value.isQwdtt && value.isAwg) {
+            const sidecarKinds = [value.isQwdtt, value.isAwg, value.isOlcrtc].filter(
+                Boolean,
+            ).length;
+            if (sidecarKinds > 1) {
                 ctx.addIssue({
                     code: 'custom',
-                    message: 'A host cannot be both qWDTT and AWG',
-                    path: ['isAwg'],
+                    message: 'A host can be only one of qWDTT, AWG or olcRTC',
+                    path: [value.isOlcrtc ? 'isOlcrtc' : 'isAwg'],
                 });
                 return;
             }
-            if (value.isQwdtt || value.isAwg) {
+            if (value.isQwdtt || value.isAwg || value.isOlcrtc) {
                 if (!value.nodes || value.nodes.length !== 1) {
                     ctx.addIssue({
                         code: 'custom',
-                        message: value.isAwg
-                            ? 'An AWG host must be bound to exactly one node'
-                            : 'A qWDTT host must be bound to exactly one node',
+                        message: value.isOlcrtc
+                            ? 'An olcRTC host must be bound to exactly one node'
+                            : value.isAwg
+                              ? 'An AWG host must be bound to exactly one node'
+                              : 'A qWDTT host must be bound to exactly one node',
                         path: ['nodes'],
                     });
                 }

@@ -50,6 +50,7 @@ export const JOBS_INTERVALS = {
     },
     QWDTT_MAINTENANCE: CronExpression.EVERY_MINUTE,
     AWG_MAINTENANCE: CronExpression.EVERY_MINUTE,
+    OLCRTC_MAINTENANCE: CronExpression.EVERY_MINUTE,
 
     CRM: {
         INFRA_BILLING_NODES_NOTIFICATIONS: CronExpression.EVERY_DAY_AT_5PM,
