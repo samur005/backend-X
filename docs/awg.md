@@ -146,10 +146,12 @@ plus `tx` (download) to the user's used traffic and to
   were cross-checked against 3s-ui `DecodeVpnURI` and the node-X sidecar
   validator.
 - Profiles: one per `is_awg` host bound to a node with an instance and
-  visible to the user's squads. Without hosts there is one per instance. The
-  endpoint comes from the host address and port, then the instance
-  `endpoint`, then the node address, and a private node address is never
-  used.
+  visible to the user's squads. The raw-node fallback (one profile per
+  instance) runs only when no `is_awg` host exists at all. If hosts are
+  configured but disabled, hidden or outside the user's squads, the user
+  gets no AWG profile rather than a node address. The endpoint comes from
+  the host address and port, then the instance `endpoint`, then the node
+  address, and a private node address is never used.
 - Profile name (`.conf` comment, `vpn://` `description`, JSON
   `profiles[].name`): the host's `remark`, same as regular and qWDTT hosts.
   If that is empty or there is no `is_awg` host yet, the name falls back to
