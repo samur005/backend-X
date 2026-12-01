@@ -9,6 +9,7 @@ export const InternalSquadSchema = z.object({
     tags: z.array(z.string()),
     includeQwdtt: z.boolean(),
     includeAwg: z.boolean(),
+    includeOlcrtc: z.boolean(),
 
     info: z.object({
         membersCount: z.number(),

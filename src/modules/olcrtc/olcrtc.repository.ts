@@ -248,6 +248,14 @@ export class OlcrtcRepository {
         return rows.map((row) => row.internalSquadUuid);
     }
 
+    public async listOlcrtcSquadUuids(): Promise<string[]> {
+        const rows = await this.prisma.tx.internalSquads.findMany({
+            where: { includeOlcrtc: true },
+            select: { uuid: true },
+        });
+        return rows.map((row) => row.uuid);
+    }
+
     /*
      * Traffic
      */

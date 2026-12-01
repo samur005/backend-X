@@ -72,6 +72,8 @@ class FakeRepo {
     hosts: Row[] = [];
     nodeTraffic: Row[] = [];
     userTraffic = new Map<string, bigint>();
+    userSquads = new Map<string, string[]>();
+    olcrtcSquadUuids: string[] = [];
 
     private node(uuid: string) {
         return this.nodes.find((n) => n.uuid === uuid)!;
@@ -171,8 +173,11 @@ class FakeRepo {
             nodes: h.nodes.map((nodeUuid: string) => ({ nodeUuid, node: this.node(nodeUuid) })),
         }));
     }
-    async listUserSquadUuids() {
-        return [];
+    async listUserSquadUuids(userId: bigint) {
+        return this.userSquads.get(userId.toString()) ?? [];
+    }
+    async listOlcrtcSquadUuids() {
+        return [...this.olcrtcSquadUuids];
     }
     async listNodeTraffic(nodeId: bigint) {
         return this.nodeTraffic.filter((r) => r.nodeId === nodeId).map((r) => ({ ...r }));
@@ -461,6 +466,68 @@ describe('OlcrtcService', () => {
         repo.hosts[0].internalSquadsMode = 'ALLOW_ONLY';
         repo.hosts[0].internalSquads = [{ squadUuid: 'other-squad' }];
         assert.deepEqual(await service.getPublicLinksForUser(1n), []);
+    });
+
+    it('ALLOW_ONLY host: user in the squad sees the link; user outside gets [] with no raw fallback', async () => {
+        await enable();
+        await service.createServer({ nodeUuid: NODE_UUID });
+        repo.hosts.push({
+            uuid: HOST_UUID,
+            remark: 'Squad olcRTC',
+            isDisabled: false,
+            isHidden: false,
+            internalSquadsMode: 'ALLOW_ONLY',
+            internalSquads: [{ squadUuid: 'squad-a' }],
+            nodes: [NODE_UUID],
+        });
+        repo.userSquads.set('1', ['squad-a']);
+        repo.userSquads.set('2', ['squad-b']);
+        const alice = await service.getPublicLinksForUser(1n);
+        assert.equal(alice.length, 1);
+        assert.equal(parseOlcrtcUri(alice[0])!.remark, 'Squad olcRTC');
+        assert.deepEqual(await service.getPublicLinksForUser(2n), []);
+    });
+
+    it('host with no squads stays globally visible', async () => {
+        await enable();
+        await service.createServer({ nodeUuid: NODE_UUID });
+        repo.hosts.push({
+            uuid: HOST_UUID,
+            remark: 'Global olcRTC',
+            isDisabled: false,
+            isHidden: false,
+            internalSquadsMode: 'EXCLUDE',
+            internalSquads: [],
+            nodes: [NODE_UUID],
+        });
+        repo.userSquads.set('1', ['squad-a']);
+        const alice = await service.getPublicLinksForUser(1n);
+        const bob = await service.getPublicLinksForUser(2n);
+        assert.equal(alice.length, 1);
+        assert.equal(parseOlcrtcUri(alice[0])!.remark, 'Global olcRTC');
+        assert.equal(bob.length, 1);
+        assert.equal(parseOlcrtcUri(bob[0])!.remark, 'Global olcRTC');
+    });
+
+    it('once a squad includes olcRTC, users outside those squads get [] with no raw fallback', async () => {
+        await enable();
+        await service.createServer({ nodeUuid: NODE_UUID });
+        repo.hosts.push({
+            uuid: HOST_UUID,
+            remark: 'Global olcRTC',
+            isDisabled: false,
+            isHidden: false,
+            internalSquadsMode: 'EXCLUDE',
+            internalSquads: [],
+            nodes: [NODE_UUID],
+        });
+        repo.olcrtcSquadUuids = ['squad-a'];
+        repo.userSquads.set('1', ['squad-a']);
+        repo.userSquads.set('2', ['squad-b']);
+        const alice = await service.getPublicLinksForUser(1n);
+        assert.equal(alice.length, 1);
+        assert.equal(parseOlcrtcUri(alice[0])!.remark, 'Global olcRTC');
+        assert.deepEqual(await service.getPublicLinksForUser(2n), []);
     });
 
     it('status persists a node-generated room when none is stored', async () => {

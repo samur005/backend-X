@@ -883,10 +883,18 @@ export class OlcrtcService {
             return [];
         }
         const byNode = new Map(servers.map((server) => [server.nodeUuid, server]));
+        const squadUuids = new Set(await this.repository.listUserSquadUuids(user.id));
+        // Soft gate: until any squad has include_olcrtc, every user can still
+        // receive links (legacy: every user has a key). After an admin adds
+        // olcRTC to a squad, only members of such squads get links — and there
+        // is no raw-server fallback for everyone else.
+        const includeSquads = await this.repository.listOlcrtcSquadUuids();
+        if (includeSquads.length > 0 && !includeSquads.some((uuid) => squadUuids.has(uuid))) {
+            return [];
+        }
         // All is_olcrtc hosts, including disabled ones: their mere existence
         // turns off the raw-server fallback below.
         const hosts = await this.repository.listOlcrtcHosts();
-        const squadUuids = new Set(await this.repository.listUserSquadUuids(user.id));
         const out: IOlcrtcUserLink[] = [];
 
         for (const host of hosts) {
