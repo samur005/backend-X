@@ -4,6 +4,8 @@ on:
   push:
     tags:
       - '*-x.*'
+    branches:
+      - main
 
 permissions:
   contents: read
@@ -14,6 +16,7 @@ env:
   FRONTEND_URL: https://github.com/samur005/frontend-X/releases/download/3.4.11-x.13/remnawave-frontend.zip
   FRONTEND_REPO: samur005/frontend-X
   FRONTEND_TAG: 3.4.11-x.13
+  VERSION_TAG: 3.4.11-x.18
 
 jobs:
   build-docker-images:
@@ -71,7 +74,7 @@ jobs:
             __RW_METADATA_GIT_BRANCH=feat/qwdtt
             __RW_METADATA_BUILD_TIME=${{ steps.meta.outputs.build_time }}
             __RW_METADATA_BUILD_NUMBER=${{ github.run_number }}
-            __RW_METADATA_VERSION=${{ github.ref_name }}
+            __RW_METADATA_VERSION=${{ env.VERSION_TAG }}
             __RW_METADATA_GIT_BACKEND_COMMIT=${{ github.sha }}
             __RW_METADATA_GIT_FRONTEND_COMMIT=${{ steps.meta.outputs.frontend_commit }}
           outputs: |
@@ -119,7 +122,7 @@ jobs:
         working-directory: ${{ runner.temp }}/digests
         run: |
           docker buildx imagetools create \
-            -t ${{ env.GHCR_IMAGE }}:${{ github.ref_name }} \
+            -t ${{ env.GHCR_IMAGE }}:${{ env.VERSION_TAG }} \
             -t ${{ env.GHCR_IMAGE }}:3 \
             -t ${{ env.GHCR_IMAGE }}:latest \
             $(printf '${{ env.GHCR_IMAGE }}@sha256:%s ' *)
@@ -127,8 +130,8 @@ jobs:
       - name: Inspect image
         id: inspect
         run: |
-          docker buildx imagetools inspect ${{ env.GHCR_IMAGE }}:${{ github.ref_name }}
-          digest=$(docker buildx imagetools inspect ${{ env.GHCR_IMAGE }}:${{ github.ref_name }} --format '{{json .Manifest}}' | jq -r '.digest // .Digest // empty')
+          docker buildx imagetools inspect ${{ env.GHCR_IMAGE }}:${{ env.VERSION_TAG }}
+          digest=$(docker buildx imagetools inspect ${{ env.GHCR_IMAGE }}:${{ env.VERSION_TAG }} --format '{{json .Manifest}}' | jq -r '.digest // .Digest // empty')
           echo "digest=${digest}" >> "$GITHUB_OUTPUT"
 
       - name: Make GHCR package public
