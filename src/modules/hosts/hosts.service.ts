@@ -21,11 +21,18 @@ import {
 import { HostsEntity } from './entities/hosts.entity';
 import { HostsRepository } from './repositories/hosts.repository';
 
-type TSidecarHostKind = 'qwdtt' | 'awg' | 'conflict';
+type TSidecarHostKind = 'qwdtt' | 'awg' | 'olcrtc' | 'conflict';
 
-function sidecarHostKind(isQwdtt: boolean, isAwg: boolean): TSidecarHostKind | null {
-    if (isQwdtt && isAwg) {
+function sidecarHostKind(
+    isQwdtt: boolean,
+    isAwg: boolean,
+    isOlcrtc = false,
+): TSidecarHostKind | null {
+    if ([isQwdtt, isAwg, isOlcrtc].filter(Boolean).length > 1) {
         return 'conflict';
+    }
+    if (isOlcrtc) {
+        return 'olcrtc';
     }
     if (isAwg) {
         return 'awg';
@@ -37,6 +44,9 @@ function sidecarHostKind(isQwdtt: boolean, isAwg: boolean): TSidecarHostKind | n
 }
 
 function sidecarHostNodeError(kind: TSidecarHostKind) {
+    if (kind === 'olcrtc') {
+        return ERRORS.OLCRTC_HOST_NODE_REQUIRED;
+    }
     if (kind === 'awg') {
         return ERRORS.AWG_HOST_NODE_REQUIRED;
     }
@@ -93,7 +103,8 @@ export class HostsService {
 
             const isQwdtt = Boolean(dto.isQwdtt);
             const isAwg = Boolean(dto.isAwg);
-            const sidecarKind = sidecarHostKind(isQwdtt, isAwg);
+            const isOlcrtc = Boolean(dto.isOlcrtc);
+            const sidecarKind = sidecarHostKind(isQwdtt, isAwg, isOlcrtc);
             let configProfileUuid: string | null = null;
             let configProfileInboundUuid: string | null = null;
 
@@ -106,9 +117,11 @@ export class HostsService {
                     return fail(sidecarHostNodeError(sidecarKind));
                 }
                 const address = dto.address.trim();
+                // olcRTC clients join a room on the call service, never the host address.
                 if (
-                    (address && isPrivateOrLocalPeerHost(address)) ||
-                    (address !== '' && isPrivateOrLocalPeerHost(`${address}:${dto.port}`))
+                    sidecarKind !== 'olcrtc' &&
+                    ((address && isPrivateOrLocalPeerHost(address)) ||
+                        (address !== '' && isPrivateOrLocalPeerHost(`${address}:${dto.port}`)))
                 ) {
                     return fail(sidecarHostPrivateError(sidecarKind));
                 }
@@ -139,6 +152,7 @@ export class HostsService {
                 address: dto.address.trim(),
                 isQwdtt,
                 isAwg,
+                isOlcrtc,
                 xhttpExtraParams: nullifyEmpty(xhttpExtraParams),
                 muxParams: nullifyEmpty(muxParams),
                 sockoptParams: nullifyEmpty(sockoptParams),
@@ -255,7 +269,8 @@ export class HostsService {
 
             const isQwdtt = dto.isQwdtt ?? host.isQwdtt;
             const isAwg = dto.isAwg ?? host.isAwg;
-            const sidecarKind = sidecarHostKind(isQwdtt, isAwg);
+            const isOlcrtc = dto.isOlcrtc ?? host.isOlcrtc;
+            const sidecarKind = sidecarHostKind(isQwdtt, isAwg, isOlcrtc);
             let configProfileUuid: string | null | undefined;
             let configProfileInboundUuid: string | null | undefined;
 
@@ -271,8 +286,9 @@ export class HostsService {
                 const address = (dto.address ?? host.address).trim();
                 const port = dto.port ?? host.port;
                 if (
-                    (address && isPrivateOrLocalPeerHost(address)) ||
-                    (address !== '' && isPrivateOrLocalPeerHost(`${address}:${port}`))
+                    sidecarKind !== 'olcrtc' &&
+                    ((address && isPrivateOrLocalPeerHost(address)) ||
+                        (address !== '' && isPrivateOrLocalPeerHost(`${address}:${port}`)))
                 ) {
                     return fail(sidecarHostPrivateError(sidecarKind));
                 }
@@ -317,6 +333,7 @@ export class HostsService {
                 address: dto.address ? dto.address.trim() : undefined,
                 isQwdtt,
                 isAwg,
+                isOlcrtc,
                 xhttpExtraParams,
                 muxParams,
                 sockoptParams,
@@ -521,6 +538,7 @@ export class HostsService {
             const shouldInspectHosts =
                 dto.isQwdtt !== undefined ||
                 dto.isAwg !== undefined ||
+                dto.isOlcrtc !== undefined ||
                 dto.address !== undefined ||
                 nodes !== undefined;
             const existingHosts = shouldInspectHosts
@@ -538,7 +556,19 @@ export class HostsService {
                 return port !== undefined && isPrivateOrLocalPeerHost(`${trimmed}:${port}`);
             };
 
-            if (dto.isQwdtt === true && dto.isAwg === true) {
+            if ([dto.isQwdtt, dto.isAwg, dto.isOlcrtc].filter((v) => v === true).length > 1) {
+                return fail(ERRORS.HOST_SIDECAR_TYPE_CONFLICT);
+            }
+            // The resulting kind of every selected host must stay single.
+            const kindConflict = existingHosts.some((host) => {
+                const next = [
+                    dto.isQwdtt ?? host.isQwdtt,
+                    dto.isAwg ?? host.isAwg,
+                    dto.isOlcrtc ?? host.isOlcrtc,
+                ];
+                return next.filter(Boolean).length > 1;
+            });
+            if (kindConflict) {
                 return fail(ERRORS.HOST_SIDECAR_TYPE_CONFLICT);
             }
             if (
@@ -556,15 +586,20 @@ export class HostsService {
                 return fail(ERRORS.HOST_SIDECAR_TYPE_CONFLICT);
             }
 
-            if (dto.isQwdtt === true || dto.isAwg === true) {
-                const kind: TSidecarHostKind = dto.isAwg === true ? 'awg' : 'qwdtt';
+            if (dto.isQwdtt === true || dto.isAwg === true || dto.isOlcrtc === true) {
+                const kind: TSidecarHostKind =
+                    dto.isOlcrtc === true ? 'olcrtc' : dto.isAwg === true ? 'awg' : 'qwdtt';
                 if (!nodes || nodes.length !== 1) {
                     return fail(sidecarHostNodeError(kind));
                 }
-                if (dto.address !== undefined && addressIsPrivate(dto.address, dto.port)) {
+                if (
+                    kind !== 'olcrtc' &&
+                    dto.address !== undefined &&
+                    addressIsPrivate(dto.address, dto.port)
+                ) {
                     return fail(sidecarHostPrivateError(kind));
                 }
-            } else if (dto.isQwdtt === false || dto.isAwg === false) {
+            } else if (dto.isQwdtt === false || dto.isAwg === false || dto.isOlcrtc === false) {
                 if (!inboundObj?.configProfileUuid || !inboundObj?.configProfileInboundUuid) {
                     return fail(ERRORS.CONFIG_PROFILE_INBOUND_NOT_FOUND_IN_SPECIFIED_PROFILE);
                 }
@@ -582,11 +617,15 @@ export class HostsService {
                 if (dto.address !== undefined && addressIsPrivate(dto.address, dto.port)) {
                     return fail(ERRORS.AWG_HOST_PRIVATE_PEER);
                 }
+            } else if (existingHosts.some((host) => host.isOlcrtc)) {
+                if (nodes !== undefined && nodes.length !== 1) {
+                    return fail(ERRORS.OLCRTC_HOST_NODE_REQUIRED);
+                }
             }
 
             let configProfileUuid: string | null | undefined;
             let configProfileInboundUuid: string | null | undefined;
-            if (dto.isQwdtt === true || dto.isAwg === true) {
+            if (dto.isQwdtt === true || dto.isAwg === true || dto.isOlcrtc === true) {
                 configProfileUuid = null;
                 configProfileInboundUuid = null;
             } else if (inboundObj) {

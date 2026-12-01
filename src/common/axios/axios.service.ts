@@ -54,6 +54,15 @@ import {
 import { INodeConnectionOpts, INodeRequestOpts, IMtlsOptions } from './axios.interfaces';
 import { MtlsSocksProxyAgent } from './mtls-agent';
 import {
+    INodeOlcrtcGenerateRoomRequest,
+    INodeOlcrtcGenerateRoomResponse,
+    INodeOlcrtcStatusResponse,
+    INodeOlcrtcSyncRequest,
+    INodeOlcrtcSyncResponse,
+    INodeOlcrtcTrafficResponse,
+    NODE_OLCRTC_ROUTES,
+} from './olcrtc-node.contract';
+import {
     INodeQwdttStatusResponse,
     INodeQwdttSyncRequest,
     INodeQwdttSyncResponse,
@@ -625,6 +634,64 @@ export class AxiosService {
             method: 'get',
             logAxiosError: false,
             timeout: 15_000,
+        });
+    }
+
+    /*
+     * olcRTC SIDECAR
+     */
+
+    /** May create a room on the node (salutejazz `mode: gen` takes up to ~60 s). */
+    public async syncOlcrtc(
+        data: INodeOlcrtcSyncRequest,
+        opts: INodeConnectionOpts,
+    ): Promise<TResult<INodeOlcrtcSyncResponse>> {
+        return this.request<{ response: INodeOlcrtcSyncResponse }>({
+            label: 'SYNC OLCRTC',
+            path: NODE_OLCRTC_ROUTES.SYNC,
+            opts,
+            data,
+            timeout: 90_000,
+        });
+    }
+
+    public async getOlcrtcStatus(
+        opts: INodeConnectionOpts,
+    ): Promise<TResult<INodeOlcrtcStatusResponse>> {
+        return this.request<{ response: INodeOlcrtcStatusResponse }>({
+            label: 'GET OLCRTC STATUS',
+            path: NODE_OLCRTC_ROUTES.STATUS,
+            opts,
+            method: 'get',
+            logAxiosError: false,
+            timeout: 15_000,
+        });
+    }
+
+    public async getOlcrtcTraffic(
+        opts: INodeConnectionOpts,
+    ): Promise<TResult<INodeOlcrtcTrafficResponse>> {
+        return this.request<{ response: INodeOlcrtcTrafficResponse }>({
+            label: 'GET OLCRTC TRAFFIC',
+            path: NODE_OLCRTC_ROUTES.TRAFFIC,
+            opts,
+            method: 'get',
+            logAxiosError: false,
+            timeout: 15_000,
+        });
+    }
+
+    public async generateOlcrtcRoom(
+        data: INodeOlcrtcGenerateRoomRequest,
+        opts: INodeConnectionOpts,
+    ): Promise<TResult<INodeOlcrtcGenerateRoomResponse>> {
+        return this.request<{ response: INodeOlcrtcGenerateRoomResponse }>({
+            label: 'GENERATE OLCRTC ROOM',
+            path: NODE_OLCRTC_ROUTES.GENERATE_ROOM,
+            opts,
+            data,
+            logAxiosError: false,
+            timeout: 90_000,
         });
     }
 

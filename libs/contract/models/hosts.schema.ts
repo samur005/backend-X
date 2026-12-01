@@ -28,6 +28,7 @@ export const HostsSchema = z.object({
     }),
     isQwdtt: z.boolean().default(false),
     isAwg: z.boolean().default(false),
+    isOlcrtc: z.boolean().default(false),
 
     serverDescription: z.string().max(30).nullable(),
     tags: z.array(z.string()).default([]),

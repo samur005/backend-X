@@ -43,6 +43,7 @@ export class HostsEntity implements Hosts {
     configProfileInboundUuid: string | null;
     isQwdtt: boolean;
     isAwg: boolean;
+    isOlcrtc: boolean;
 
     xrayJsonTemplateUuid: string | null;
     excludeFromSubscriptionTypes: TSubscriptionTemplateType[];

@@ -48,6 +48,7 @@ export class HostResponseModel {
 
     public isQwdtt: boolean;
     public isAwg: boolean;
+    public isOlcrtc: boolean;
 
     public nodes: string[];
 
@@ -99,6 +100,7 @@ export class HostResponseModel {
         };
         this.isQwdtt = Boolean(data.isQwdtt);
         this.isAwg = Boolean(data.isAwg);
+        this.isOlcrtc = Boolean(data.isOlcrtc);
 
         this.nodes = data.nodes.map((node) => node.nodeUuid);
         this.internalSquads = {

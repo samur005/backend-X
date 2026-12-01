@@ -22,6 +22,7 @@ import { NodeSshModule } from './node-ssh/node-ssh.module';
 import { NodesUsageHistoryModule } from './nodes-usage-history/nodes-usage-history.module';
 import { NodesUserUsageHistoryModule } from './nodes-user-usage-history/nodes-user-usage-history.module';
 import { NodesModule } from './nodes/nodes.module';
+import { OlcrtcModule } from './olcrtc/olcrtc.module';
 import { QwdttModule } from './qwdtt/qwdtt.module';
 import { RemnawaveServiceModule } from './remnawave-service/remnawave-service.module';
 import { RemnawaveSettingsModule } from './remnawave-settings/remnawave-settings.module';
@@ -39,6 +40,7 @@ import { UsersModule } from './users/users.module';
         RemnawaveSettingsModule,
         QwdttModule,
         AwgModule,
+        OlcrtcModule,
         ConditionalModule.registerWhen(AdminModule, () => isRestApi()),
         ConditionalModule.registerWhen(AuthModule, () => isRestApi()),
         ConditionalModule.registerWhen(SubscriptionPageConfigModule, () => isRestApi()),

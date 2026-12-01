@@ -1,0 +1,27 @@
+import { Logger } from '@nestjs/common';
+import { Command, CommandHandler, ICommandHandler } from '@nestjs/cqrs';
+
+import { OlcrtcService } from '../olcrtc.service';
+
+/** Users were created or changed: give new users keys, push nodes in the background. */
+export class SyncOlcrtcUsersCommand extends Command<void> {
+    constructor() {
+        super();
+    }
+}
+
+@CommandHandler(SyncOlcrtcUsersCommand)
+export class SyncOlcrtcUsersHandler implements ICommandHandler<SyncOlcrtcUsersCommand> {
+    private readonly logger = new Logger(SyncOlcrtcUsersHandler.name);
+
+    constructor(private readonly olcrtcService: OlcrtcService) {}
+
+    async execute(): Promise<void> {
+        try {
+            await this.olcrtcService.onUsersChanged();
+        } catch (error) {
+            this.logger.error(error);
+            throw error;
+        }
+    }
+}

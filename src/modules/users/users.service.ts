@@ -25,6 +25,7 @@ import { AddUserToNodeEvent } from '@modules/nodes/events/add-user-to-node';
 import { AddUsersToNodeEvent } from '@modules/nodes/events/add-users-to-node';
 import { RemoveUserFromNodeEvent } from '@modules/nodes/events/remove-user-from-node';
 import { RemoveUsersFromNodeEvent } from '@modules/nodes/events/remove-users-from-node';
+import { SyncOlcrtcUsersCommand } from '@modules/olcrtc/commands/sync-olcrtc-users.command';
 import { SyncQwdttSquadAccessCommand } from '@modules/qwdtt/commands/sync-qwdtt-squad-access.command';
 import { GetUserSubscriptionRequestHistoryQuery } from '@modules/user-subscription-request-history/queries/get-user-subscription-request-history';
 
@@ -79,6 +80,11 @@ export class UsersService {
         }
         try {
             await this.commandBus.execute(new SyncAwgSquadAccessCommand());
+        } catch (error) {
+            this.logger.error(error);
+        }
+        try {
+            await this.commandBus.execute(new SyncOlcrtcUsersCommand());
         } catch (error) {
             this.logger.error(error);
         }

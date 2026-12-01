@@ -1,6 +1,6 @@
 import { Response } from 'express';
 
-import { Controller, Get, HttpStatus, Param, Res, UseFilters } from '@nestjs/common';
+import { Controller, Get, HttpStatus, Param, Query, Res, UseFilters } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 
 import { Endpoint } from '@common/decorators/base-endpoint';
@@ -16,6 +16,7 @@ import {
 import { GetSubscriptionInfoByShortUuidCommand } from '@libs/contracts/commands';
 
 import { AwgService } from '@modules/awg/awg.service';
+import { OlcrtcService } from '@modules/olcrtc/olcrtc.service';
 import { QwdttService } from '@modules/qwdtt/qwdtt.service';
 import type { ISRRContext } from '@modules/subscription-response-rules/interfaces';
 import { ResponseRulesEncryptionService } from '@modules/subscription-response-rules/services/response-rules-encryption.service';
@@ -42,6 +43,7 @@ export class SubscriptionController {
         private readonly responseRulesEncryptionService: ResponseRulesEncryptionService,
         private readonly qwdttService: QwdttService,
         private readonly awgService: AwgService,
+        private readonly olcrtcService: OlcrtcService,
     ) {}
 
     private async finalizeSubscriptionResponse(
@@ -127,6 +129,28 @@ export class SubscriptionController {
             .setHeader('Content-Disposition', `attachment; filename="${file.filename}"`)
             .setHeader('Cache-Control', 'no-store')
             .send(file.conf);
+    }
+
+    /** olcRTC subscription in olcrtc docs/sub.md format (?format=json for JSON). */
+    @Get([SUBSCRIPTION_ROUTES.GET + '/:shortUuid/olcrtc'])
+    async getOlcrtcSubscription(
+        @Param() param: GetSubscriptionByShortUuidParamDto,
+        @Query('format') format: string | undefined,
+        @Res() response: Response,
+    ): Promise<Response> {
+        const asJson = format === 'json';
+        const document = await this.olcrtcService.getPublicDocument(
+            param.shortUuid,
+            asJson ? 'json' : 'text',
+        );
+        if (!document) {
+            return response.status(404).send('olcRTC subscription not found');
+        }
+        return response
+            .status(200)
+            .type(asJson ? 'application/json' : 'text/plain; charset=utf-8')
+            .setHeader('Cache-Control', 'no-store')
+            .send(document);
     }
 
     @Get([SUBSCRIPTION_ROUTES.GET + '/:shortUuid'])
