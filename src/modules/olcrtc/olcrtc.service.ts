@@ -47,6 +47,7 @@ import {
     olcrtcCounterDelta,
     olcrtcHostVisibleToUser,
     olcrtcPayloadFingerprint,
+    resolveOlcrtcJitsiInstance,
 } from './olcrtc-payload';
 import {
     OlcrtcPeerWithUser,
@@ -733,8 +734,10 @@ export class OlcrtcService {
         if (server.node.isDisabled) {
             throw new OlcrtcConfigError('node is disabled');
         }
-        const jitsiInstance =
-            server.jitsiInstance.trim() || settings.defaultJitsiInstance.trim() || undefined;
+        const jitsiInstance = resolveOlcrtcJitsiInstance(
+            server.jitsiInstance,
+            settings.defaultJitsiInstance,
+        );
         const dns = server.dns.trim() || settings.dns.trim() || undefined;
         const token = organizerToken?.trim();
         const result = await this.axios.generateOlcrtcRoom(

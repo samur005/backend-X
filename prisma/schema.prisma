@@ -890,7 +890,7 @@ model OlcrtcSettings {
   // Empty = the provider's default transport.
   defaultTransport     String   @default("") @map("default_transport")
   autoGenerateRooms    Boolean  @default(true) @map("auto_generate_rooms")
-  defaultJitsiInstance String   @default("meet.egovm.ru") @map("default_jitsi_instance")
+  defaultJitsiInstance String   @default("meet.mamba.group") @map("default_jitsi_instance")
   dns                  String   @default("8.8.8.8:53") @map("dns")
   maxSessionDuration   String   @default("") @map("max_session_duration")
 

@@ -49,6 +49,28 @@ export interface IOlcrtcPeerRow {
 }
 
 /** A key the node should accept: enabled and the user ACTIVE. */
+/** Default Jitsi Meet host (meet.egovm.ru is gone: XMPP answers <host-unknown>). */
+export const OLCRTC_DEFAULT_JITSI_INSTANCE = 'meet.mamba.group';
+/** Known-dead hosts are ignored, so the node probes its live pool instead. */
+export const OLCRTC_DEAD_JITSI_INSTANCES: readonly string[] = ['meet.egovm.ru'];
+
+/**
+ * The Jitsi host to send to the node: the server's own, else the global default,
+ * skipping empty and known-dead hosts. Undefined lets the node pick from its pool.
+ */
+export function resolveOlcrtcJitsiInstance(
+    serverInstance: string,
+    defaultInstance: string,
+): string | undefined {
+    for (const raw of [serverInstance, defaultInstance]) {
+        const host = raw.trim();
+        if (host && !OLCRTC_DEAD_JITSI_INSTANCES.includes(host.toLowerCase())) {
+            return host;
+        }
+    }
+    return undefined;
+}
+
 export function olcrtcPeerIsLive(peer: IOlcrtcPeerRow): boolean {
     return peer.enabled && peer.user.status === 'ACTIVE';
 }
@@ -82,7 +104,10 @@ export function buildOlcrtcNodePayload(input: {
     );
     const options = sanitizeOlcrtcTransportOptions(server.transportOptions);
     const roomId = server.roomId.trim();
-    const jitsiInstance = server.jitsiInstance.trim() || settings.defaultJitsiInstance.trim();
+    const jitsiInstance = resolveOlcrtcJitsiInstance(
+        server.jitsiInstance,
+        settings.defaultJitsiInstance,
+    );
     const maxSession = server.maxSessionDuration.trim() || settings.maxSessionDuration.trim();
     const dns = server.dns.trim() || settings.dns.trim();
 

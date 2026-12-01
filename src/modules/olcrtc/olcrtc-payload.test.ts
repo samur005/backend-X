@@ -8,7 +8,9 @@ import {
     IOlcrtcSettingsRow,
     olcrtcCounterDelta,
     olcrtcHostVisibleToUser,
+    OLCRTC_DEFAULT_JITSI_INSTANCE,
     olcrtcPayloadFingerprint,
+    resolveOlcrtcJitsiInstance,
 } from './olcrtc-payload';
 
 const settings: IOlcrtcSettingsRow = {
@@ -137,6 +139,27 @@ describe('buildOlcrtcNodePayload', () => {
         });
         assert.notEqual(olcrtcPayloadFingerprint(a), olcrtcPayloadFingerprint(b));
         assert.equal(olcrtcPayloadFingerprint(a), olcrtcPayloadFingerprint({ ...a }));
+    });
+});
+
+describe('resolveOlcrtcJitsiInstance', () => {
+    it('prefers the server host, then the default, and skips meet.egovm.ru', () => {
+        assert.equal(OLCRTC_DEFAULT_JITSI_INSTANCE, 'meet.mamba.group');
+        assert.equal(resolveOlcrtcJitsiInstance(' meet.a.org ', 'meet.b.org'), 'meet.a.org');
+        assert.equal(resolveOlcrtcJitsiInstance('', 'meet.b.org'), 'meet.b.org');
+        assert.equal(resolveOlcrtcJitsiInstance('meet.egovm.ru', 'meet.b.org'), 'meet.b.org');
+        assert.equal(resolveOlcrtcJitsiInstance('', 'MEET.EGOVM.RU'), undefined);
+        assert.equal(resolveOlcrtcJitsiInstance('', ''), undefined);
+    });
+
+    it('omits a dead default from the node payload so the node probes its pool', () => {
+        const payload = buildOlcrtcNodePayload({
+            settings: { ...settings, defaultJitsiInstance: 'meet.egovm.ru' },
+            nodeDisabled: false,
+            server: server({ jitsiInstance: '' }),
+            peers: [],
+        });
+        assert.equal(payload.instance?.jitsiInstance, undefined);
     });
 });
 
