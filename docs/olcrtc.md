@@ -132,8 +132,10 @@ olcrtc://<Provider>?<Transport>[<params>]@<RoomID>#<Key>$<Name>
 
 - Servers without a saved room id are skipped. Users who aren't ACTIVE and
   disabled keys get no links.
-- Hosts use the same squad visibility rule as qWDTT/AWG. If no `is_olcrtc`
-  host exists, there is one entry per server, named after the node.
+- Hosts use the same squad visibility rule as qWDTT/AWG. The raw-server
+  fallback (one entry per server, named after the node) runs only when no
+  `is_olcrtc` host exists at all. If hosts are configured but disabled,
+  hidden or outside the user's squads, the user gets no olcRTC link.
 - Links are appended to the XRAY_BASE64 subscription. Old `olcrtc://` lines
   are replaced. Other formats are left unchanged.
 - `GET /api/sub/:shortUuid/olcrtc` returns olcrtc `docs/sub.md` text, with

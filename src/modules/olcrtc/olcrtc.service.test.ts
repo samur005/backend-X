@@ -429,6 +429,40 @@ describe('OlcrtcService', () => {
         );
     });
 
+    it('does not fall back to a raw server profile when every is_olcrtc host is disabled', async () => {
+        await enable();
+        await service.createServer({ nodeUuid: NODE_UUID });
+        repo.hosts.push({
+            uuid: HOST_UUID,
+            remark: 'NL olcRTC',
+            isDisabled: true,
+            isHidden: false,
+            internalSquadsMode: 'DENY',
+            internalSquads: [],
+            nodes: [NODE_UUID],
+        });
+        assert.deepEqual(await service.getPublicLinksForUser(1n), []);
+    });
+
+    it('does not fall back when the is_olcrtc host is hidden or not in the user squad', async () => {
+        await enable();
+        await service.createServer({ nodeUuid: NODE_UUID });
+        repo.hosts.push({
+            uuid: HOST_UUID,
+            remark: 'NL olcRTC',
+            isDisabled: false,
+            isHidden: true,
+            internalSquadsMode: 'DENY',
+            internalSquads: [],
+            nodes: [NODE_UUID],
+        });
+        assert.deepEqual(await service.getPublicLinksForUser(1n), []);
+        repo.hosts[0].isHidden = false;
+        repo.hosts[0].internalSquadsMode = 'ALLOW_ONLY';
+        repo.hosts[0].internalSquads = [{ squadUuid: 'other-squad' }];
+        assert.deepEqual(await service.getPublicLinksForUser(1n), []);
+    });
+
     it('status persists a node-generated room when none is stored', async () => {
         await enable();
         axios.syncRoom = null;

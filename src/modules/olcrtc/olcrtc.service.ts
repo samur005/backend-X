@@ -880,14 +880,19 @@ export class OlcrtcService {
             return [];
         }
         const byNode = new Map(servers.map((server) => [server.nodeUuid, server]));
-        const hosts = (await this.repository.listOlcrtcHosts()).filter(
-            (host) => !host.isDisabled && host.nodes.length === 1,
-        );
+        // All is_olcrtc hosts, including disabled ones: their mere existence
+        // turns off the raw-server fallback below.
+        const hosts = await this.repository.listOlcrtcHosts();
         const squadUuids = new Set(await this.repository.listUserSquadUuids(user.id));
         const out: IOlcrtcUserLink[] = [];
 
         for (const host of hosts) {
-            if (host.isHidden || !olcrtcHostVisibleToUser(host, squadUuids)) {
+            if (
+                host.isDisabled ||
+                host.isHidden ||
+                host.nodes.length !== 1 ||
+                !olcrtcHostVisibleToUser(host, squadUuids)
+            ) {
                 continue;
             }
             const server = byNode.get(host.nodes[0].nodeUuid);
@@ -902,11 +907,13 @@ export class OlcrtcService {
                 out.push(link);
             }
         }
+        // Once any is_olcrtc host exists, disabled / hidden / out-of-squad hosts
+        // must be respected: do not fall back to a raw server profile.
         if (hosts.length > 0) {
             return out;
         }
 
-        // No is_olcrtc host yet: one profile per server, named after its node.
+        // No is_olcrtc host configured at all: one profile per server, named after its node.
         for (const server of servers) {
             const link = this.buildLink(settings, server, peer.key, {
                 hostUuid: server.uuid,
