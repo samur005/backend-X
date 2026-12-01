@@ -136,6 +136,12 @@ olcrtc://<Provider>?<Transport>[<params>]@<RoomID>#<Key>$<Name>
   fallback (one entry per server, named after the node) runs only when no
   `is_olcrtc` host exists at all. If hosts are configured but disabled,
   hidden or outside the user's squads, the user gets no olcRTC link.
+- `internal_squads.include_olcrtc` is the same kind of flag as
+  `include_awg` / `include_qwdtt`: it is how an admin adds olcRTC to a
+  squad. Until at least one squad has the flag, every user still gets
+  links according to host visibility (keys remain per-user). Once any
+  squad includes olcRTC, only members of those squads receive links;
+  everyone else gets `[]` with no raw-server fallback.
 - Links are appended to the XRAY_BASE64 subscription. Old `olcrtc://` lines
   are replaced. Other formats are left unchanged.
 - `GET /api/sub/:shortUuid/olcrtc` returns olcrtc `docs/sub.md` text, with
@@ -144,8 +150,10 @@ olcrtc://<Provider>?<Transport>[<params>]@<RoomID>#<Key>$<Name>
 
 ## Notes
 
-- There is no `include_olcrtc` squad flag. Every user has a key, and
-  `is_olcrtc` host squads control who sees links.
+- Every user still has a key. Host squads (`internal_squads_mode` +
+  `internal_squad_host_links`) control which `is_olcrtc` hosts a user
+  sees. `include_olcrtc` on a squad, once used, further limits who
+  receives any olcRTC links at all.
 - salutejazz anonymous room creation currently answers 403 upstream. Set a
   `code:password` room by hand for it.
 - Generate-room and sync can take up to about 60 s (salutejazz gen), so the

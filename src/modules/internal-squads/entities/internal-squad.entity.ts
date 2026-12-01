@@ -7,6 +7,7 @@ export class InternalSquadEntity implements InternalSquads {
     public tags: string[];
     public includeQwdtt: boolean;
     public includeAwg: boolean;
+    public includeOlcrtc: boolean;
 
     public createdAt: Date;
     public updatedAt: Date;

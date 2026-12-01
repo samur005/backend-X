@@ -406,6 +406,7 @@ model InternalSquads {
   tags         String[] @default([]) @map("tags")
   includeQwdtt Boolean  @default(false) @map("include_qwdtt")
   includeAwg   Boolean  @default(false) @map("include_awg")
+  includeOlcrtc Boolean @default(false) @map("include_olcrtc")
 
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @default(now()) @updatedAt @map("updated_at")

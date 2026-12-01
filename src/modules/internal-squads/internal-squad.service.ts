@@ -91,6 +91,7 @@ export class InternalSquadService {
         inbounds: string[],
         includeQwdtt = false,
         includeAwg = false,
+        includeOlcrtc = false,
     ): Promise<TResult<GetInternalSquadByUuidResponseModel>> {
         try {
             if (name === 'Default-Squad') {
@@ -102,6 +103,7 @@ export class InternalSquadService {
                 inbounds,
                 includeQwdtt,
                 includeAwg,
+                includeOlcrtc,
             );
 
             await this.syncQwdttSquadAccess();
@@ -131,6 +133,7 @@ export class InternalSquadService {
         inbounds?: string[],
         includeQwdtt?: boolean,
         includeAwg?: boolean,
+        includeOlcrtc?: boolean,
     ): Promise<TResult<GetInternalSquadByUuidResponseModel>> {
         try {
             const internalSquad = await this.internalSquadRepository.findByUUID(uuid);
@@ -143,17 +146,24 @@ export class InternalSquadService {
                 !name &&
                 inbounds === undefined &&
                 includeQwdtt === undefined &&
-                includeAwg === undefined
+                includeAwg === undefined &&
+                includeOlcrtc === undefined
             ) {
                 return fail(ERRORS.NAME_OR_INBOUNDS_REQUIRED);
             }
 
-            if (name || includeQwdtt !== undefined || includeAwg !== undefined) {
+            if (
+                name ||
+                includeQwdtt !== undefined ||
+                includeAwg !== undefined ||
+                includeOlcrtc !== undefined
+            ) {
                 await this.internalSquadRepository.update({
                     uuid,
                     ...(name ? { name } : {}),
                     ...(includeQwdtt !== undefined ? { includeQwdtt } : {}),
                     ...(includeAwg !== undefined ? { includeAwg } : {}),
+                    ...(includeOlcrtc !== undefined ? { includeOlcrtc } : {}),
                 });
             }
 
