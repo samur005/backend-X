@@ -85,8 +85,8 @@ export const OlcrtcServerSchema = z.object({
     statsPort: z.number().int(),
     transportOptions: OlcrtcTransportOptionsSchema,
     debug: z.boolean(),
-    createdAt: z.coerce.date(),
-    updatedAt: z.coerce.date(),
+    createdAt: z.iso.datetime().transform((str) => new Date(str)),
+    updatedAt: z.iso.datetime().transform((str) => new Date(str)),
 });
 
 export const OlcrtcProviderInfoSchema = z.object({
