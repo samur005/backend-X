@@ -4,7 +4,7 @@ WORKDIR /opt/frontend
 ARG BRANCH=main
 # Bake a frontend-X zip through FRONTEND_URL; the default official zip has no qWDTT UI.
 # Published image name: ghcr.io/samur005/backend-x:<upstream>-x.<n> (e.g. 3.4.11-x.2)
-ARG FRONTEND_URL=https://github.com/samur005/frontend-X/releases/download/3.4.11-x.11/remnawave-frontend.zip
+ARG FRONTEND_URL=https://github.com/samur005/frontend-X/releases/download/3.4.11-x.12/remnawave-frontend.zip
 ARG SINGBOX_SCHEMA_URL=https://github.com/BlackDuty/sing-box-schema/releases/download/v1.13.13/schema.json
 ARG MIHOMO_SCHEMA_URL=https://github.com/dongchengjie/meta-json-schema/releases/download/v1.19.29/meta-json-schema.json
 
@@ -70,7 +70,7 @@ WORKDIR /opt/app
 ARG BRANCH=main
 ARG __RW_METADATA_VERSION=1.1.1
 ARG __RW_METADATA_GIT_BACKEND_COMMIT=0f344f388807f5323b49024a563b3f8146d66857
-ARG __RW_METADATA_GIT_FRONTEND_COMMIT=0f344f388807f5323b49024a563b3f8146d66857
+ARG __RW_METADATA_GIT_FRONTEND_COMMIT=313a054d14225389c74422f4280847e3725092f5
 ARG __RW_METADATA_GIT_BRANCH=dev
 ARG __RW_METADATA_BUILD_TIME=2011-11-11T11:11:11Z
 ARG __RW_METADATA_BUILD_NUMBER=0
