@@ -13,6 +13,7 @@ export const InternalSquadSchema = z.object({
     includeAnytls: z.boolean(),
     includeMieru: z.boolean(),
     includeNaive: z.boolean(),
+    includeTrustTunnel: z.boolean(),
 
     info: z.object({
         membersCount: z.number(),

@@ -39,6 +39,7 @@
     "test:anytls": "bun test src/modules/anytls/*.test.ts",
     "test:mieru": "bun test src/modules/mieru/*.test.ts",
     "test:naive": "bun test src/modules/naive/*.test.ts",
+    "test:trusttunnel": "bun test src/modules/trusttunnel/*.test.ts",
     "fix": "oxfmt && oxlint --fix"
   },
   "dependencies": {
