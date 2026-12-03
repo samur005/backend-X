@@ -52,6 +52,12 @@ import {
     NODE_AWG_ROUTES,
 } from './awg-node.contract';
 import { INodeConnectionOpts, INodeRequestOpts, IMtlsOptions } from './axios.interfaces';
+import {
+    INodeMieruStatusResponse,
+    INodeMieruSyncRequest,
+    INodeMieruSyncResponse,
+    NODE_MIERU_ROUTES,
+} from './mieru-node.contract';
 import { MtlsSocksProxyAgent } from './mtls-agent';
 import {
     INodeOlcrtcGenerateRoomRequest,
@@ -702,7 +708,7 @@ export class AxiosService {
     }
 
     /*
-     * SING-BOX SIDECAR (AnyTLS, later mieru / naive)
+     * SING-BOX SIDECAR (AnyTLS, later naive)
      */
 
     public async syncSingbox(
@@ -724,6 +730,36 @@ export class AxiosService {
         return this.request<{ response: INodeSingboxStatusResponse }>({
             label: 'GET SINGBOX STATUS',
             path: NODE_SINGBOX_ROUTES.STATUS,
+            opts,
+            method: 'get',
+            logAxiosError: false,
+            timeout: 15_000,
+        });
+    }
+
+    /*
+     * MIERU SIDECAR (official mita)
+     */
+
+    public async syncMieru(
+        data: INodeMieruSyncRequest,
+        opts: INodeConnectionOpts,
+    ): Promise<TResult<INodeMieruSyncResponse>> {
+        return this.request<{ response: INodeMieruSyncResponse }>({
+            label: 'SYNC MIERU',
+            path: NODE_MIERU_ROUTES.SYNC,
+            opts,
+            data,
+            timeout: 30_000,
+        });
+    }
+
+    public async getMieruStatus(
+        opts: INodeConnectionOpts,
+    ): Promise<TResult<INodeMieruStatusResponse>> {
+        return this.request<{ response: INodeMieruStatusResponse }>({
+            label: 'GET MIERU STATUS',
+            path: NODE_MIERU_ROUTES.STATUS,
             opts,
             method: 'get',
             logAxiosError: false,

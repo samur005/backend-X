@@ -82,6 +82,7 @@ model Users {
   olcrtcPeer                     OlcrtcPeers?
   olcrtcNodeTraffic              OlcrtcUserNodeTraffic[]
   anytlsAccess                   AnyTlsUsers?
+  mieruAccess                    MieruUsers?
 
   externalSquad ExternalSquads? @relation(fields: [externalSquadUuid], references: [uuid], onDelete: SetNull)
 
@@ -226,6 +227,7 @@ model Nodes {
   olcrtcServer     OlcrtcServers?
   olcrtcTraffic    OlcrtcUserNodeTraffic[]
   anytlsInstance   AnyTlsInstances?
+  mieruInstance    MieruInstances?
 
   @@index([id])
   @@map("nodes")
@@ -328,6 +330,9 @@ model Hosts {
   // AnyTLS is a sing-box inbound on the shared node-X sidecar, not an Xray
   // inbound. Same subscription-face pattern as isQwdtt / isAwg / isOlcrtc.
   isAnytls Boolean @default(false) @map("is_anytls")
+  // mieru is served by the official mita binary on node-X, its own sidecar.
+  // Same subscription-face pattern as the other sidecar hosts.
+  isMieru  Boolean @default(false) @map("is_mieru")
 
   configProfileInbounds ConfigProfileInbounds? @relation(fields: [configProfileInboundUuid], references: [uuid], onDelete: SetNull)
   configProfiles        ConfigProfiles?        @relation(fields: [configProfileUuid], references: [uuid], onDelete: SetNull)
@@ -413,6 +418,7 @@ model InternalSquads {
   includeAwg   Boolean  @default(false) @map("include_awg")
   includeOlcrtc Boolean @default(false) @map("include_olcrtc")
   includeAnytls Boolean @default(false) @map("include_anytls")
+  includeMieru  Boolean @default(false) @map("include_mieru")
 
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
@@ -1052,4 +1058,76 @@ model AnyTlsUsers {
   user Users @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@map("anytls_users")
+}
+
+/// mieru global settings, one row.
+/// Combined Remnawave X work is AGPL-3.0-only. Field meanings follow
+/// samur005/3s-ui mieru inbound (GPL-3.0) and the official enfein/mieru
+/// mita ServerConfig (GPL-3.0). node-X runs mita as its own sidecar.
+model MieruSettings {
+  id Int @id @default(1)
+
+  enabled Boolean @default(false)
+  remark  String  @default("mieru")
+
+  defaultListenPort   Int     @default(56011) @map("default_listen_port")
+  // 'TCP' | 'UDP'
+  defaultTransport    String  @default("TCP") @map("default_transport")
+  // Client-side multiplexing level for links: '' (client default) or
+  // MULTIPLEXING_OFF / _LOW / _MIDDLE / _HIGH.
+  multiplexing        String  @default("")
+  // mita MTU for UDP egress, 1280-1500. NULL = mita default.
+  mtu                 Int?
+  userHintIsMandatory Boolean @default(false) @map("user_hint_is_mandatory")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+
+  @@map("mieru_settings")
+}
+
+/// One mita listener per node (one port binding).
+model MieruInstances {
+  uuid String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+
+  nodeUuid String @unique @map("node_uuid") @db.Uuid
+
+  listen     String @default("0.0.0.0")
+  listenPort Int    @default(56011) @map("listen_port")
+  // 'TCP' | 'UDP'
+  transport  String @default("TCP")
+
+  // Implicit traffic pattern shared by mita and every link. NULL = none.
+  trafficPatternSeed      Int?    @map("traffic_pattern_seed")
+  trafficPatternUnlockAll Boolean @default(false) @map("traffic_pattern_unlock_all")
+
+  // Public address override for links. Empty = host address, then node address.
+  endpoint String @default("")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+
+  node Nodes @relation(fields: [nodeUuid], references: [uuid], onDelete: Cascade)
+
+  @@map("mieru_instances")
+}
+
+/// Per-user mieru credentials. One name/password works on every node's
+/// listener (users-on-one-listener, like AnyTLS and qWDTT).
+model MieruUsers {
+  userId BigInt @id @map("user_id")
+
+  enabled         Boolean @default(true)
+  grantedManually Boolean @default(true) @map("granted_manually")
+  // mita User.name (max 64 bytes); defaults to the panel username.
+  name            String  @unique
+  // mita User.password (max 64 bytes).
+  password        String
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+
+  user Users @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("mieru_users")
 }
