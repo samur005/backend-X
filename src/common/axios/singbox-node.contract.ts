@@ -54,6 +54,10 @@ export interface INodeSingboxAnytlsTls {
     // Node-local paths, used as-is when cert_source is 'files'.
     certificatePath?: string;
     keyPath?: string;
+    // naive cert_source 'auto': node-X finds a certificate on the node for
+    // serverName / autoDomains and never falls back to self-signed.
+    auto?: boolean;
+    autoDomains?: string[];
 }
 
 export interface INodeSingboxAnytlsInbound {

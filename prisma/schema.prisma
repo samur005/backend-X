@@ -1182,8 +1182,8 @@ model NaiveInstances {
   sni             String  @default("")
   alpn            String  @default("")
   insecure        Boolean @default(false)
-  // 'pem' | 'files' | 'self-signed'
-  certSource      String  @default("self-signed") @map("cert_source")
+  // 'auto' (node-X finds a certificate on the node) | 'pem' | 'files' | 'self-signed'
+  certSource      String  @default("auto") @map("cert_source")
   certificatePem  String  @default("") @map("certificate_pem")
   keyPem          String  @default("") @map("key_pem")
   certificatePath String  @default("") @map("certificate_path")
