@@ -172,4 +172,9 @@ export const CONTROLLERS_INFO = {
         description: 'Manage mieru listeners (official mita sidecar) on nodes, users and links.',
         resource: 'mieru',
     },
+    NAIVE: {
+        tag: 'naive Controller',
+        description: 'Manage naive inbounds (official sing-box sidecar) on nodes, users and links.',
+        resource: 'naive',
+    },
 } as const;
