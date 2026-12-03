@@ -17,6 +17,7 @@ import { InfraBillingModule } from './infra-billing/infra-billing.module';
 import { InternalSquadModule } from './internal-squads/internal-squad.module';
 import { KeygenModule } from './keygen/keygen.module';
 import { MetadataModule } from './metadata/metadata.module';
+import { MieruModule } from './mieru/mieru.module';
 import { NodeIntegrationModule } from './node-integrations';
 import { NodePluginModule } from './node-plugins';
 import { NodeSshModule } from './node-ssh/node-ssh.module';
@@ -43,6 +44,7 @@ import { UsersModule } from './users/users.module';
         AwgModule,
         OlcrtcModule,
         AnytlsModule,
+        MieruModule,
         ConditionalModule.registerWhen(AdminModule, () => isRestApi()),
         ConditionalModule.registerWhen(AuthModule, () => isRestApi()),
         ConditionalModule.registerWhen(SubscriptionPageConfigModule, () => isRestApi()),

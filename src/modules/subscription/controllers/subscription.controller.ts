@@ -17,6 +17,7 @@ import { GetSubscriptionInfoByShortUuidCommand } from '@libs/contracts/commands'
 
 import { AnytlsService } from '@modules/anytls/anytls.service';
 import { AwgService } from '@modules/awg/awg.service';
+import { MieruService } from '@modules/mieru/mieru.service';
 import { OlcrtcService } from '@modules/olcrtc/olcrtc.service';
 import { QwdttService } from '@modules/qwdtt/qwdtt.service';
 import type { ISRRContext } from '@modules/subscription-response-rules/interfaces';
@@ -46,6 +47,7 @@ export class SubscriptionController {
         private readonly awgService: AwgService,
         private readonly olcrtcService: OlcrtcService,
         private readonly anytlsService: AnytlsService,
+        private readonly mieruService: MieruService,
     ) {}
 
     private async finalizeSubscriptionResponse(
@@ -163,6 +165,18 @@ export class SubscriptionController {
         const document = await this.anytlsService.getPublicDocument(param.shortUuid);
         if (!document) {
             return response.status(404).send('AnyTLS subscription not found');
+        }
+        return response.status(200).type('application/json').send(document);
+    }
+
+    @Get([SUBSCRIPTION_ROUTES.GET + '/:shortUuid/mieru'])
+    async getMieruSubscription(
+        @Param() param: GetSubscriptionByShortUuidParamDto,
+        @Res() response: Response,
+    ): Promise<Response> {
+        const document = await this.mieruService.getPublicDocument(param.shortUuid);
+        if (!document) {
+            return response.status(404).send('mieru subscription not found');
         }
         return response.status(200).type('application/json').send(document);
     }
