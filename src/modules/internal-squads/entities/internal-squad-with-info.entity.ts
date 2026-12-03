@@ -12,6 +12,7 @@ export class InternalSquadWithInfoEntity implements InternalSquads {
     public includeOlcrtc: boolean;
     public includeAnytls: boolean;
     public includeMieru: boolean;
+    public includeNaive: boolean;
 
     public membersCount: number | string | bigint | null;
     public inboundsCount: number | string | bigint | null;
@@ -31,6 +32,7 @@ export class InternalSquadWithInfoEntity implements InternalSquads {
         this.includeOlcrtc = Boolean(this.includeOlcrtc);
         this.includeAnytls = Boolean(this.includeAnytls);
         this.includeMieru = Boolean(this.includeMieru);
+        this.includeNaive = Boolean(this.includeNaive);
 
         return this;
     }
