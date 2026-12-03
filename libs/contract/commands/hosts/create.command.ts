@@ -33,6 +33,7 @@ export namespace CreateHostCommand {
             isQwdtt: z.optional(z.boolean().default(false)),
             isAwg: z.optional(z.boolean().default(false)),
             isOlcrtc: z.optional(z.boolean().default(false)),
+            isAnytls: z.optional(z.boolean().default(false)),
             remark: z.string().min(1).max(100),
 
             address: z.string(),
@@ -84,26 +85,31 @@ export namespace CreateHostCommand {
             internalSquads: HostInternalSquadsSchema.optional(),
         })
         .superRefine((value, ctx) => {
-            const sidecarKinds = [value.isQwdtt, value.isAwg, value.isOlcrtc].filter(
-                Boolean,
-            ).length;
+            const sidecarKinds = [
+                value.isQwdtt,
+                value.isAwg,
+                value.isOlcrtc,
+                value.isAnytls,
+            ].filter(Boolean).length;
             if (sidecarKinds > 1) {
                 ctx.addIssue({
                     code: 'custom',
-                    message: 'A host can be only one of qWDTT, AWG or olcRTC',
-                    path: [value.isOlcrtc ? 'isOlcrtc' : 'isAwg'],
+                    message: 'A host can be only one of qWDTT, AWG, olcRTC or AnyTLS',
+                    path: [value.isAnytls ? 'isAnytls' : value.isOlcrtc ? 'isOlcrtc' : 'isAwg'],
                 });
                 return;
             }
-            if (value.isQwdtt || value.isAwg || value.isOlcrtc) {
+            if (value.isQwdtt || value.isAwg || value.isOlcrtc || value.isAnytls) {
                 if (!value.nodes || value.nodes.length !== 1) {
                     ctx.addIssue({
                         code: 'custom',
-                        message: value.isOlcrtc
-                            ? 'An olcRTC host must be bound to exactly one node'
-                            : value.isAwg
-                              ? 'An AWG host must be bound to exactly one node'
-                              : 'A qWDTT host must be bound to exactly one node',
+                        message: value.isAnytls
+                            ? 'An AnyTLS host must be bound to exactly one node'
+                            : value.isOlcrtc
+                              ? 'An olcRTC host must be bound to exactly one node'
+                              : value.isAwg
+                                ? 'An AWG host must be bound to exactly one node'
+                                : 'A qWDTT host must be bound to exactly one node',
                         path: ['nodes'],
                     });
                 }

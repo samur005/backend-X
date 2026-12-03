@@ -10,6 +10,7 @@ export class InternalSquadWithInfoEntity implements InternalSquads {
     public includeQwdtt: boolean;
     public includeAwg: boolean;
     public includeOlcrtc: boolean;
+    public includeAnytls: boolean;
 
     public membersCount: number | string | bigint | null;
     public inboundsCount: number | string | bigint | null;
@@ -27,6 +28,7 @@ export class InternalSquadWithInfoEntity implements InternalSquads {
         this.includeQwdtt = Boolean(this.includeQwdtt);
         this.includeAwg = Boolean(this.includeAwg);
         this.includeOlcrtc = Boolean(this.includeOlcrtc);
+        this.includeAnytls = Boolean(this.includeAnytls);
 
         return this;
     }

@@ -1,0 +1,101 @@
+/**
+ * Typed copy of the Remnawave X sing-box routes added to node-X/libs/contract.
+ * Keep this file in sync with node-X.
+ *
+ * AnyTLS, and later mieru and naive, share ONE official sing-box sidecar
+ * (GPL-3.0-or-later). StartXray internals.integrations.singbox carries
+ * INodeSingboxSyncRequest; POST /node/singbox/sync takes the same body
+ * without an Xray restart. GET /node/singbox/status reports the process
+ * and each inbound section.
+ *
+ * TrustTunnel, when added, will be a separate official binary, not a
+ * section on this object.
+ *
+ * Combined Remnawave X work is AGPL-3.0-only. Field names follow
+ * samur005/3s-ui anytls inbound / sing-box option.AnyTLSInboundOptions
+ * (GPL-3.0).
+ */
+
+export const NODE_SINGBOX_ROUTES = {
+    SYNC: '/node/singbox/sync',
+    STATUS: '/node/singbox/status',
+} as const;
+
+export const SINGBOX_INTEGRATION_KEY = 'singbox' as const;
+
+/** Default AnyTLS TCP listen port. 443 is reserved for Xray and is rejected. */
+export const ANYTLS_DEFAULT_LISTEN_PORT = 56010;
+
+/** Ports reserved for later inbounds in the same sing-box process. */
+export const SINGBOX_RESERVED_LISTEN_PORTS = {
+    anytls: 56010,
+    mieru: 56011,
+    naive: 56012,
+} as const;
+
+export const ANYTLS_CERT_SOURCE_VALUES = ['pem', 'files', 'self-signed'] as const;
+export type TAnytlsCertSource = (typeof ANYTLS_CERT_SOURCE_VALUES)[number];
+
+export interface INodeSingboxAnytlsUser {
+    name: string;
+    password: string;
+}
+
+export interface INodeSingboxAnytlsTls {
+    enabled: true;
+    serverName?: string;
+    alpn?: string[];
+    // Panel-provided PEM, written to node files by the supervisor.
+    certificate?: string;
+    key?: string;
+    // Node-local paths, used as-is when cert_source is 'files'.
+    certificatePath?: string;
+    keyPath?: string;
+}
+
+export interface INodeSingboxAnytlsInbound {
+    listen: string;
+    listenPort: number;
+    users: INodeSingboxAnytlsUser[];
+    paddingScheme?: string[];
+    tls: INodeSingboxAnytlsTls;
+}
+
+export interface INodeSingboxSyncRequest {
+    enabled: boolean;
+    anytls: INodeSingboxAnytlsInbound | null;
+    // Reserved for later inbounds in this same process:
+    // mieru?: INodeSingboxMieruInbound | null;
+    // naive?: INodeSingboxNaiveInbound | null;
+}
+
+export interface INodeSingboxSyncResponse {
+    error: string | null;
+    running: boolean;
+    pid: number;
+}
+
+export interface INodeSingboxAnytlsInboundStatus {
+    listenPort: number;
+    users: number;
+    tls: boolean;
+    error?: string;
+}
+
+export interface INodeSingboxStatusResponse {
+    supported: boolean;
+    enabled: boolean;
+    running: boolean;
+    pid: number;
+    uptime: number;
+    binary: string;
+    binaryFound: boolean;
+    version?: string;
+    egress: 'direct';
+    inbounds: {
+        anytls?: INodeSingboxAnytlsInboundStatus;
+    };
+    error?: string;
+    lastExit?: string;
+    logs: string[];
+}

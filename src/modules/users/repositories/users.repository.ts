@@ -1330,6 +1330,7 @@ export class UsersRepository {
                     'internalSquads.includeQwdtt',
                     'internalSquads.includeAwg',
                     'internalSquads.includeOlcrtc',
+                    'internalSquads.includeAnytls',
                 ])
                 .whereRef('internalSquadMembers.userId', '=', 'users.id'),
         ).as('activeInternalSquads');
