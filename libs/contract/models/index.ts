@@ -45,3 +45,4 @@ export * from './qwdtt.schema';
 export * from './awg.schema';
 export * from './olcrtc.schema';
 export * from './anytls.schema';
+export * from './mieru.schema';

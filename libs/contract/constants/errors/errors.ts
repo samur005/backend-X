@@ -238,7 +238,7 @@ export const ERRORS = {
     },
     HOST_SIDECAR_TYPE_CONFLICT: {
         code: 'A044C',
-        message: 'A host can be only one of qWDTT, AWG, olcRTC or AnyTLS',
+        message: 'A host can be only one of qWDTT, AWG, olcRTC, AnyTLS or mieru',
         httpCode: 400,
     },
     OLCRTC_HOST_NODE_REQUIRED: {
@@ -254,6 +254,16 @@ export const ERRORS = {
     ANYTLS_HOST_PRIVATE_PEER: {
         code: 'A044F',
         message: 'An AnyTLS host must use a public peer address, not a private or local address',
+        httpCode: 400,
+    },
+    MIERU_HOST_NODE_REQUIRED: {
+        code: 'A044G',
+        message: 'A mieru host must be bound to exactly one node',
+        httpCode: 400,
+    },
+    MIERU_HOST_PRIVATE_PEER: {
+        code: 'A044H',
+        message: 'A mieru host must use a public peer address, not a private or local address',
         httpCode: 400,
     },
     HOST_REMARK_ALREADY_EXISTS: {
@@ -1502,6 +1512,51 @@ export const ERRORS = {
     ANYTLS_INSTANCE_ALREADY_EXISTS: {
         code: 'A288',
         message: 'This node already has an AnyTLS inbound',
+        httpCode: 409,
+    },
+    MIERU_NOT_CONFIGURED: {
+        code: 'A289',
+        message: 'mieru is not configured',
+        httpCode: 400,
+    },
+    GET_MIERU_ERROR: {
+        code: 'A290',
+        message: 'Get mieru error',
+        httpCode: 500,
+    },
+    UPDATE_MIERU_ERROR: {
+        code: 'A291',
+        message: 'Update mieru error',
+        httpCode: 500,
+    },
+    MIERU_USER_NOT_FOUND: {
+        code: 'A292',
+        message: 'mieru user not found',
+        httpCode: 404,
+    },
+    MIERU_NODE_NOT_FOUND: {
+        code: 'A293',
+        message: 'Node for the mieru listener not found',
+        httpCode: 404,
+    },
+    MIERU_INSTANCE_NOT_FOUND: {
+        code: 'A294',
+        message: 'mieru listener not found on this node',
+        httpCode: 404,
+    },
+    MIERU_INVALID_CONFIG: {
+        code: 'A295',
+        message: 'Invalid mieru configuration',
+        httpCode: 400,
+        withMessage: (message: string) => ({
+            code: 'A295',
+            message: `Invalid mieru configuration: ${message}`,
+            httpCode: 400,
+        }),
+    },
+    MIERU_INSTANCE_ALREADY_EXISTS: {
+        code: 'A296',
+        message: 'This node already has a mieru listener',
         httpCode: 409,
     },
 } as const;
