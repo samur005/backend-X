@@ -11,6 +11,7 @@ export class InternalSquadEntity implements InternalSquads {
     public includeAnytls: boolean;
     public includeMieru: boolean;
     public includeNaive: boolean;
+    public includeTrustTunnel: boolean;
 
     public createdAt: Date;
     public updatedAt: Date;

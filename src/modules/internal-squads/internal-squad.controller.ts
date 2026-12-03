@@ -150,6 +150,7 @@ export class InternalSquadController {
             createInternalSquadDto.includeAnytls,
             createInternalSquadDto.includeMieru,
             createInternalSquadDto.includeNaive,
+            createInternalSquadDto.includeTrustTunnel,
         );
 
         const data = errorHandler(result);
@@ -212,6 +213,7 @@ export class InternalSquadController {
             body.includeAnytls,
             body.includeMieru,
             body.includeNaive,
+            body.includeTrustTunnel,
         );
 
         const data = errorHandler(result);

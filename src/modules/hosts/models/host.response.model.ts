@@ -52,6 +52,7 @@ export class HostResponseModel {
     public isAnytls: boolean;
     public isMieru: boolean;
     public isNaive: boolean;
+    public isTrustTunnel: boolean;
 
     public nodes: string[];
 
@@ -107,6 +108,7 @@ export class HostResponseModel {
         this.isAnytls = Boolean(data.isAnytls);
         this.isMieru = Boolean(data.isMieru);
         this.isNaive = Boolean(data.isNaive);
+        this.isTrustTunnel = Boolean(data.isTrustTunnel);
 
         this.nodes = data.nodes.map((node) => node.nodeUuid);
         this.internalSquads = {

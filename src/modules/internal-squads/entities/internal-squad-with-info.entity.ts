@@ -13,6 +13,7 @@ export class InternalSquadWithInfoEntity implements InternalSquads {
     public includeAnytls: boolean;
     public includeMieru: boolean;
     public includeNaive: boolean;
+    public includeTrustTunnel: boolean;
 
     public membersCount: number | string | bigint | null;
     public inboundsCount: number | string | bigint | null;
@@ -33,6 +34,7 @@ export class InternalSquadWithInfoEntity implements InternalSquads {
         this.includeAnytls = Boolean(this.includeAnytls);
         this.includeMieru = Boolean(this.includeMieru);
         this.includeNaive = Boolean(this.includeNaive);
+        this.includeTrustTunnel = Boolean(this.includeTrustTunnel);
 
         return this;
     }
