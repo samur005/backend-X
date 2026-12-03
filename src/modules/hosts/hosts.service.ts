@@ -21,7 +21,15 @@ import {
 import { HostsEntity } from './entities/hosts.entity';
 import { HostsRepository } from './repositories/hosts.repository';
 
-type TSidecarHostKind = 'qwdtt' | 'awg' | 'olcrtc' | 'anytls' | 'mieru' | 'naive' | 'conflict';
+type TSidecarHostKind =
+    | 'qwdtt'
+    | 'awg'
+    | 'olcrtc'
+    | 'anytls'
+    | 'mieru'
+    | 'naive'
+    | 'trusttunnel'
+    | 'conflict';
 
 function sidecarHostKind(
     isQwdtt: boolean,
@@ -30,8 +38,12 @@ function sidecarHostKind(
     isAnytls = false,
     isMieru = false,
     isNaive = false,
+    isTrustTunnel = false,
 ): TSidecarHostKind | null {
-    if ([isQwdtt, isAwg, isOlcrtc, isAnytls, isMieru, isNaive].filter(Boolean).length > 1) {
+    if (
+        [isQwdtt, isAwg, isOlcrtc, isAnytls, isMieru, isNaive, isTrustTunnel].filter(Boolean)
+            .length > 1
+    ) {
         return 'conflict';
     }
     if (isMieru) {
@@ -39,6 +51,9 @@ function sidecarHostKind(
     }
     if (isNaive) {
         return 'naive';
+    }
+    if (isTrustTunnel) {
+        return 'trusttunnel';
     }
     if (isAnytls) {
         return 'anytls';
@@ -62,6 +77,9 @@ function sidecarHostNodeError(kind: TSidecarHostKind) {
     if (kind === 'naive') {
         return ERRORS.NAIVE_HOST_NODE_REQUIRED;
     }
+    if (kind === 'trusttunnel') {
+        return ERRORS.TRUSTTUNNEL_HOST_NODE_REQUIRED;
+    }
     if (kind === 'anytls') {
         return ERRORS.ANYTLS_HOST_NODE_REQUIRED;
     }
@@ -83,6 +101,9 @@ function sidecarHostPrivateError(kind: TSidecarHostKind) {
     }
     if (kind === 'naive') {
         return ERRORS.NAIVE_HOST_PRIVATE_PEER;
+    }
+    if (kind === 'trusttunnel') {
+        return ERRORS.TRUSTTUNNEL_HOST_PRIVATE_PEER;
     }
     if (kind === 'anytls') {
         return ERRORS.ANYTLS_HOST_PRIVATE_PEER;
@@ -137,6 +158,7 @@ export class HostsService {
             const isAnytls = Boolean(dto.isAnytls);
             const isMieru = Boolean(dto.isMieru);
             const isNaive = Boolean(dto.isNaive);
+            const isTrustTunnel = Boolean(dto.isTrustTunnel);
             const sidecarKind = sidecarHostKind(
                 isQwdtt,
                 isAwg,
@@ -144,6 +166,7 @@ export class HostsService {
                 isAnytls,
                 isMieru,
                 isNaive,
+                isTrustTunnel,
             );
             let configProfileUuid: string | null = null;
             let configProfileInboundUuid: string | null = null;
@@ -196,6 +219,7 @@ export class HostsService {
                 isAnytls,
                 isMieru,
                 isNaive,
+                isTrustTunnel,
                 xhttpExtraParams: nullifyEmpty(xhttpExtraParams),
                 muxParams: nullifyEmpty(muxParams),
                 sockoptParams: nullifyEmpty(sockoptParams),
@@ -316,6 +340,7 @@ export class HostsService {
             const isAnytls = dto.isAnytls ?? host.isAnytls;
             const isMieru = dto.isMieru ?? host.isMieru;
             const isNaive = dto.isNaive ?? host.isNaive;
+            const isTrustTunnel = dto.isTrustTunnel ?? host.isTrustTunnel;
             const sidecarKind = sidecarHostKind(
                 isQwdtt,
                 isAwg,
@@ -323,6 +348,7 @@ export class HostsService {
                 isAnytls,
                 isMieru,
                 isNaive,
+                isTrustTunnel,
             );
             let configProfileUuid: string | null | undefined;
             let configProfileInboundUuid: string | null | undefined;
@@ -390,6 +416,7 @@ export class HostsService {
                 isAnytls,
                 isMieru,
                 isNaive,
+                isTrustTunnel,
                 xhttpExtraParams,
                 muxParams,
                 sockoptParams,
@@ -598,6 +625,7 @@ export class HostsService {
                 dto.isAnytls !== undefined ||
                 dto.isMieru !== undefined ||
                 dto.isNaive !== undefined ||
+                dto.isTrustTunnel !== undefined ||
                 dto.address !== undefined ||
                 nodes !== undefined;
             const existingHosts = shouldInspectHosts
@@ -623,6 +651,7 @@ export class HostsService {
                     dto.isAnytls,
                     dto.isMieru,
                     dto.isNaive,
+                    dto.isTrustTunnel,
                 ].filter((v) => v === true).length > 1
             ) {
                 return fail(ERRORS.HOST_SIDECAR_TYPE_CONFLICT);
@@ -636,6 +665,7 @@ export class HostsService {
                     dto.isAnytls ?? host.isAnytls,
                     dto.isMieru ?? host.isMieru,
                     dto.isNaive ?? host.isNaive,
+                    dto.isTrustTunnel ?? host.isTrustTunnel,
                 ];
                 return next.filter(Boolean).length > 1;
             });
@@ -663,10 +693,13 @@ export class HostsService {
                 dto.isOlcrtc === true ||
                 dto.isAnytls === true ||
                 dto.isMieru === true ||
-                dto.isNaive === true
+                dto.isNaive === true ||
+                dto.isTrustTunnel === true
             ) {
                 const kind: TSidecarHostKind =
-                    dto.isNaive === true
+                    dto.isTrustTunnel === true
+                        ? 'trusttunnel'
+                        : dto.isNaive === true
                         ? 'naive'
                         : dto.isMieru === true
                           ? 'mieru'
@@ -693,7 +726,8 @@ export class HostsService {
                 dto.isOlcrtc === false ||
                 dto.isAnytls === false ||
                 dto.isMieru === false ||
-                dto.isNaive === false
+                dto.isNaive === false ||
+                dto.isTrustTunnel === false
             ) {
                 if (!inboundObj?.configProfileUuid || !inboundObj?.configProfileInboundUuid) {
                     return fail(ERRORS.CONFIG_PROFILE_INBOUND_NOT_FOUND_IN_SPECIFIED_PROFILE);
@@ -737,6 +771,13 @@ export class HostsService {
                 if (dto.address !== undefined && addressIsPrivate(dto.address, dto.port)) {
                     return fail(ERRORS.NAIVE_HOST_PRIVATE_PEER);
                 }
+            } else if (existingHosts.some((host) => host.isTrustTunnel)) {
+                if (nodes !== undefined && nodes.length !== 1) {
+                    return fail(ERRORS.TRUSTTUNNEL_HOST_NODE_REQUIRED);
+                }
+                if (dto.address !== undefined && addressIsPrivate(dto.address, dto.port)) {
+                    return fail(ERRORS.TRUSTTUNNEL_HOST_PRIVATE_PEER);
+                }
             }
 
             let configProfileUuid: string | null | undefined;
@@ -747,7 +788,8 @@ export class HostsService {
                 dto.isOlcrtc === true ||
                 dto.isAnytls === true ||
                 dto.isMieru === true ||
-                dto.isNaive === true
+                dto.isNaive === true ||
+                dto.isTrustTunnel === true
             ) {
                 configProfileUuid = null;
                 configProfileInboundUuid = null;
