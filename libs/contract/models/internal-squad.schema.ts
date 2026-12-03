@@ -11,6 +11,7 @@ export const InternalSquadSchema = z.object({
     includeAwg: z.boolean(),
     includeOlcrtc: z.boolean(),
     includeAnytls: z.boolean(),
+    includeMieru: z.boolean(),
 
     info: z.object({
         membersCount: z.number(),
