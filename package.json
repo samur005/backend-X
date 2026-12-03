@@ -37,6 +37,7 @@
     "test:awg": "bun test src/modules/awg/*.test.ts",
     "test:olcrtc": "bun test src/modules/olcrtc/*.test.ts",
     "test:anytls": "bun test src/modules/anytls/*.test.ts",
+    "test:mieru": "bun test src/modules/mieru/*.test.ts",
     "fix": "oxfmt && oxlint --fix"
   },
   "dependencies": {

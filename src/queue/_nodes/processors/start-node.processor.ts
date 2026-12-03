@@ -17,6 +17,8 @@ import { SINGBOX_INTEGRATION_KEY } from '@modules/anytls/anytls.service';
 import { GetAnytlsNodePayloadQuery } from '@modules/anytls/queries';
 import { AWG_INTEGRATION_KEY } from '@modules/awg/awg.service';
 import { GetAwgNodePayloadQuery } from '@modules/awg/queries';
+import { MIERU_INTEGRATION_KEY } from '@modules/mieru/mieru.service';
+import { GetMieruNodePayloadQuery } from '@modules/mieru/queries';
 import { GetResolvedIntegrationsQuery } from '@modules/node-integrations/queries/get-resolved-integrations';
 import { mergeNodeIntegrations } from '@modules/node-integrations/utils';
 import { GetPluginByUuidQuery } from '@modules/node-plugins/queries/get-plugin-by-uuid';
@@ -261,6 +263,15 @@ export class StartNodeProcessor extends WorkerHost {
                 nodeIntegrations = {
                     ...nodeIntegrations,
                     [SINGBOX_INTEGRATION_KEY]: anytlsPayload,
+                };
+            }
+            const mieruPayload = await this.queryBus.execute(
+                new GetMieruNodePayloadQuery(node.uuid),
+            );
+            if (mieruPayload) {
+                nodeIntegrations = {
+                    ...nodeIntegrations,
+                    [MIERU_INTEGRATION_KEY]: mieruPayload,
                 };
             }
 

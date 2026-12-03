@@ -27,6 +27,8 @@ import { GetCachedTemplateNameQuery } from '@modules/external-squads/queries/get
 import { CreateWithAdvisoryLockCommand } from '@modules/hwid-user-devices/commands/create-with-advisory-lock';
 import { HwidUserDeviceEntity } from '@modules/hwid-user-devices/entities/hwid-user-device.entity';
 import { CheckHwidExistsQuery } from '@modules/hwid-user-devices/queries/check-hwid-exists/check-hwid-exists.query';
+import { attachMieruToRenderedSubscription } from '@modules/mieru/mieru-links';
+import { GetMieruUserLinkQuery } from '@modules/mieru/queries';
 import { attachOlcrtcToRenderedSubscription } from '@modules/olcrtc/olcrtc-links';
 import { GetOlcrtcUserLinksQuery } from '@modules/olcrtc/queries';
 import { GetQwdttUserLinkQuery } from '@modules/qwdtt/queries';
@@ -339,6 +341,19 @@ export class SubscriptionService {
                     srrContext.matchedResponseType,
                     subscription.subscription,
                     anytlsLinks,
+                );
+            }
+            const mieruLinks = await this.queryBus
+                .execute(new GetMieruUserLinkQuery(user.response.id))
+                .catch((error: unknown) => {
+                    this.logger.warn(`mieru links: ${error}`);
+                    return [] as string[];
+                });
+            if (mieruLinks.length > 0) {
+                subscription.subscription = attachMieruToRenderedSubscription(
+                    srrContext.matchedResponseType,
+                    subscription.subscription,
+                    mieruLinks,
                 );
             }
 

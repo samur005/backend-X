@@ -167,4 +167,9 @@ export const CONTROLLERS_INFO = {
         description: 'Manage AnyTLS inbounds on the shared sing-box sidecar, users and links.',
         resource: 'anytls',
     },
+    MIERU: {
+        tag: 'mieru Controller',
+        description: 'Manage mieru listeners (official mita sidecar) on nodes, users and links.',
+        resource: 'mieru',
+    },
 } as const;
