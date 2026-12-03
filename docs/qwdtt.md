@@ -85,6 +85,24 @@ This is the same behaviour 3s-ui uses when `RouteThroughCore` is off.
 
 Max 4 hashes in a share link (`MaxHashes = 4`), same as 3s-ui.
 
+### Links without hashes (warning)
+
+If none of the sources above yields a hash, the `qwdtt://` line is still issued but
+**without `hashes=`**, and the client cannot connect (VK blocks anonymous calls; the
+Android client only recovers when the user has a linked VK account). The panel does
+not stay silent about it:
+
+- `GET` qWDTT admin view: `status.warnings` is a list of human-readable strings,
+  empty when hashes resolve or qWDTT is disabled. It says why: auto hash is off,
+  auto hash is on but there are no VK cookies / remote WDTT credentials, the last
+  automatic creation failed, or nothing was created yet.
+- Backend log: one `qwdtt: qWDTT links are issued without VK hashes ...` warning at
+  most every 10 minutes while links are being built. It contains no hash, cookie or
+  password values.
+
+Fix: add 1-4 hashes in the qWDTT settings, set `QWDTT_VK_HASH`, or store VK cookies
+(`remixsid`) with auto hash enabled.
+
 ## Users, passwords, devices, expiry, quota
 
 Unlike current 3s-ui (one shared password in every granted client's link),
