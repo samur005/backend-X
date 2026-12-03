@@ -8,4 +8,5 @@ export const SUBSCRIPTION_ROUTES = {
     GET_AWG_CONF: (shortUuid: string, hostUuid: string) => `${shortUuid}/awg/${hostUuid}/conf`,
     GET_OLCRTC: (shortUuid: string) => `${shortUuid}/olcrtc`,
     GET_ANYTLS: (shortUuid: string) => `${shortUuid}/anytls`,
+    GET_MIERU: (shortUuid: string) => `${shortUuid}/mieru`,
 } as const;
