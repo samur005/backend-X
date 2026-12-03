@@ -11,6 +11,7 @@ export class GetInternalSquadByUuidResponseModel {
     public readonly includeAwg: boolean;
     public readonly includeOlcrtc: boolean;
     public readonly includeAnytls: boolean;
+    public readonly includeMieru: boolean;
     public readonly info: {
         membersCount: number;
         inboundsCount: number;
@@ -29,6 +30,7 @@ export class GetInternalSquadByUuidResponseModel {
         this.includeAwg = Boolean(entity.includeAwg);
         this.includeOlcrtc = Boolean(entity.includeOlcrtc);
         this.includeAnytls = Boolean(entity.includeAnytls);
+        this.includeMieru = Boolean(entity.includeMieru);
         this.info = {
             membersCount: Number(entity.membersCount),
             inboundsCount: Number(entity.inboundsCount),
