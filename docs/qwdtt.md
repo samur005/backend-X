@@ -14,8 +14,8 @@ Images (never `remnawave/*`):
 - `ghcr.io/samur005/node-x:<upstream>-x.<n>` (example `3.4.6-x.2`)
 - Frontend is not a separate image: a zip built from `frontend-X` is baked into
   the backend image through `FRONTEND_URL`.
-- Pinned frontend zip (tag `3.4.11-x.13` on `frontend-X`, not `main`):
-  `https://github.com/samur005/frontend-X/releases/download/3.4.11-x.13/remnawave-frontend.zip`
+- Pinned frontend zip (tag `3.4.11-x.14` on `frontend-X`, not `main`):
+  `https://github.com/samur005/frontend-X/releases/download/3.4.11-x.14/remnawave-frontend.zip`
 - Moving tags for the installer: `ghcr.io/samur005/backend-x:3`, `ghcr.io/samur005/backend-x:latest`,
   `ghcr.io/samur005/node-x:latest`.
 
