@@ -35,6 +35,7 @@ export namespace CreateHostCommand {
             isOlcrtc: z.optional(z.boolean().default(false)),
             isAnytls: z.optional(z.boolean().default(false)),
             isMieru: z.optional(z.boolean().default(false)),
+            isNaive: z.optional(z.boolean().default(false)),
             remark: z.string().min(1).max(100),
 
             address: z.string(),
@@ -92,36 +93,48 @@ export namespace CreateHostCommand {
                 value.isOlcrtc,
                 value.isAnytls,
                 value.isMieru,
+                value.isNaive,
             ].filter(Boolean).length;
             if (sidecarKinds > 1) {
                 ctx.addIssue({
                     code: 'custom',
-                    message: 'A host can be only one of qWDTT, AWG, olcRTC, AnyTLS or mieru',
+                    message: 'A host can be only one of qWDTT, AWG, olcRTC, AnyTLS, mieru or naive',
                     path: [
-                        value.isMieru
-                            ? 'isMieru'
-                            : value.isAnytls
-                              ? 'isAnytls'
-                              : value.isOlcrtc
-                                ? 'isOlcrtc'
-                                : 'isAwg',
+                        value.isNaive
+                            ? 'isNaive'
+                            : value.isMieru
+                              ? 'isMieru'
+                              : value.isAnytls
+                                ? 'isAnytls'
+                                : value.isOlcrtc
+                                  ? 'isOlcrtc'
+                                  : 'isAwg',
                     ],
                 });
                 return;
             }
-            if (value.isQwdtt || value.isAwg || value.isOlcrtc || value.isAnytls || value.isMieru) {
+            if (
+                value.isQwdtt ||
+                value.isAwg ||
+                value.isOlcrtc ||
+                value.isAnytls ||
+                value.isMieru ||
+                value.isNaive
+            ) {
                 if (!value.nodes || value.nodes.length !== 1) {
                     ctx.addIssue({
                         code: 'custom',
-                        message: value.isMieru
-                            ? 'A mieru host must be bound to exactly one node'
-                            : value.isAnytls
-                              ? 'An AnyTLS host must be bound to exactly one node'
-                              : value.isOlcrtc
-                                ? 'An olcRTC host must be bound to exactly one node'
-                                : value.isAwg
-                                  ? 'An AWG host must be bound to exactly one node'
-                                  : 'A qWDTT host must be bound to exactly one node',
+                        message: value.isNaive
+                            ? 'A naive host must be bound to exactly one node'
+                            : value.isMieru
+                              ? 'A mieru host must be bound to exactly one node'
+                              : value.isAnytls
+                                ? 'An AnyTLS host must be bound to exactly one node'
+                                : value.isOlcrtc
+                                  ? 'An olcRTC host must be bound to exactly one node'
+                                  : value.isAwg
+                                    ? 'An AWG host must be bound to exactly one node'
+                                    : 'A qWDTT host must be bound to exactly one node',
                         path: ['nodes'],
                     });
                 }
