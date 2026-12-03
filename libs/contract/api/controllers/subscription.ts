@@ -9,4 +9,5 @@ export const SUBSCRIPTION_ROUTES = {
     GET_OLCRTC: (shortUuid: string) => `${shortUuid}/olcrtc`,
     GET_ANYTLS: (shortUuid: string) => `${shortUuid}/anytls`,
     GET_MIERU: (shortUuid: string) => `${shortUuid}/mieru`,
+    GET_NAIVE: (shortUuid: string) => `${shortUuid}/naive`,
 } as const;
