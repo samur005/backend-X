@@ -1,6 +1,7 @@
 import { AnyTlsSettings } from '@prisma/client';
 
 import { Injectable, Logger } from '@nestjs/common';
+import { QueryBus } from '@nestjs/cqrs';
 
 import type { INodeConnectionOpts } from '@common/axios/axios.interfaces';
 import { AxiosService } from '@common/axios/axios.service';
@@ -18,6 +19,8 @@ import {
 } from '@libs/contracts/commands';
 import { ERRORS, INTERNAL_SQUADS_MODE } from '@libs/contracts/constants';
 
+import { mergeSingboxPayload } from '@modules/naive/naive-payload';
+import { GetNaiveInboundQuery } from '@modules/naive/queries/get-naive-inbound.query';
 import { generatePassword, isPrivateOrLocalPeerHost } from '@modules/qwdtt/qwdtt-links';
 
 import {
@@ -48,6 +51,7 @@ export class AnytlsService {
     constructor(
         private readonly repository: AnytlsRepository,
         private readonly axios: AxiosService,
+        private readonly queryBus: QueryBus,
     ) {}
 
     public async getView(): Promise<TResult<GetAnytlsCommand.Response['response']>> {
@@ -153,10 +157,12 @@ export class AnytlsService {
             }
             await this.repository.deleteInstance(nodeUuid);
             if (!instance.node.isDisabled) {
-                await this.axios.syncSingbox(
-                    { enabled: false, anytls: null },
-                    this.opts(instance.node),
-                );
+                // The node's sing-box may still serve naive: send what is left, not "off".
+                const remaining = (await this.getNodePayload(instance.node.uuid)) ?? {
+                    enabled: false,
+                    anytls: null,
+                };
+                await this.axios.syncSingbox(remaining, this.opts(instance.node));
             }
             return ok({ ok: true });
         } catch (error) {
@@ -331,14 +337,21 @@ export class AnytlsService {
         await this.syncAssignedNodes();
     }
 
+    /**
+     * The whole sing-box payload of a node: the AnyTLS section plus the naive
+     * section of the same node (one sing-box process serves both). Null when
+     * the node has neither an AnyTLS instance nor a naive inbound.
+     */
     public async getNodePayload(nodeUuid: string): Promise<INodeSingboxSyncRequest | null> {
         const instance = await this.repository.findInstanceByNodeUuid(nodeUuid);
-        if (!instance) {
-            return null;
+        let anytls: INodeSingboxSyncRequest | null = null;
+        if (instance) {
+            const settings = await this.repository.getOrCreateSettings();
+            const users = await this.repository.listEnabledUsers();
+            anytls = buildSingboxSyncRequest({ settings, instance, users });
         }
-        const settings = await this.repository.getOrCreateSettings();
-        const users = await this.repository.listEnabledUsers();
-        return buildSingboxSyncRequest({ settings, instance, users });
+        const naive = await this.queryBus.execute(new GetNaiveInboundQuery(nodeUuid));
+        return mergeSingboxPayload(anytls, naive);
     }
 
     public async restartAndStatus(): Promise<TResult<RestartAnytlsCommand.Response['response']>> {
