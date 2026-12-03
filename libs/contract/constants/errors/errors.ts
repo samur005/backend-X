@@ -1459,4 +1459,49 @@ export const ERRORS = {
             httpCode: 502,
         }),
     },
+    ANYTLS_NOT_CONFIGURED: {
+        code: 'A281',
+        message: 'AnyTLS is not configured',
+        httpCode: 400,
+    },
+    GET_ANYTLS_ERROR: {
+        code: 'A282',
+        message: 'Get AnyTLS error',
+        httpCode: 500,
+    },
+    UPDATE_ANYTLS_ERROR: {
+        code: 'A283',
+        message: 'Update AnyTLS error',
+        httpCode: 500,
+    },
+    ANYTLS_USER_NOT_FOUND: {
+        code: 'A284',
+        message: 'AnyTLS user not found',
+        httpCode: 404,
+    },
+    ANYTLS_NODE_NOT_FOUND: {
+        code: 'A285',
+        message: 'Node for the AnyTLS inbound not found',
+        httpCode: 404,
+    },
+    ANYTLS_INSTANCE_NOT_FOUND: {
+        code: 'A286',
+        message: 'AnyTLS inbound not found on this node',
+        httpCode: 404,
+    },
+    ANYTLS_INVALID_CONFIG: {
+        code: 'A287',
+        message: 'Invalid AnyTLS configuration',
+        httpCode: 400,
+        withMessage: (message: string) => ({
+            code: 'A287',
+            message: `Invalid AnyTLS configuration: ${message}`,
+            httpCode: 400,
+        }),
+    },
+    ANYTLS_INSTANCE_ALREADY_EXISTS: {
+        code: 'A288',
+        message: 'This node already has an AnyTLS inbound',
+        httpCode: 409,
+    },
 } as const;

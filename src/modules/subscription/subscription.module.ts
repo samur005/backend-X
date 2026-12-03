@@ -5,6 +5,7 @@ import { CqrsModule } from '@nestjs/cqrs';
 
 import { SUBSCRIPTION_CONTROLLER, SUBSCRIPTION_ROUTES } from '@libs/contracts/api';
 
+import { AnytlsModule } from '@modules/anytls/anytls.module';
 import { AwgModule } from '@modules/awg/awg.module';
 import { OlcrtcModule } from '@modules/olcrtc/olcrtc.module';
 import { QwdttModule } from '@modules/qwdtt/qwdtt.module';
@@ -23,6 +24,7 @@ import { SubscriptionService } from './subscription.service';
         QwdttModule,
         AwgModule,
         OlcrtcModule,
+        AnytlsModule,
     ],
     controllers: [SubscriptionController, SubscriptionsController],
     providers: [SubscriptionService],
@@ -60,6 +62,10 @@ export class SubscriptionModule implements NestModule {
                 },
                 {
                     path: `${SUBSCRIPTION_CONTROLLER}${SUBSCRIPTION_ROUTES.GET}/:shortUuid/olcrtc`,
+                    method: RequestMethod.GET,
+                },
+                {
+                    path: `${SUBSCRIPTION_CONTROLLER}${SUBSCRIPTION_ROUTES.GET}/:shortUuid/anytls`,
                     method: RequestMethod.GET,
                 },
             )

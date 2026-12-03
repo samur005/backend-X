@@ -166,14 +166,40 @@ anytls://<password>@<host>:<port>?security=tls&sni=…&alpn=h2,http/1.1&insecure
 - Attached to the normal subscription (XRAY_BASE64, JSON, YAML) with the same
   `attach*ToRenderedSubscription` path as qWDTT and AWG.
 
-## What this phase does not include
+## Settings API
 
-- The sing-box supervisor and image pin (node-X PR).
-- Settings API, StartXray payload wiring, and subscription emission (follow-up
-  backend module PR).
-- Frontend settings / host / squad UI.
+Admin routes live under `/api/anytls` (see `libs/contract/api/controllers/anytls.ts`):
+
+- `GET /api/anytls` — settings, instances, users, and last known node status
+- `PATCH /api/anytls` — global defaults (enabled, listen, default port, TLS, padding,
+  remark, `insecure`)
+- `GET/PUT /api/anytls/instances` and `DELETE /api/anytls/instances/:nodeUuid`
+- `GET/PUT /api/anytls/users` and `DELETE /api/anytls/users/:userId`
+- `GET /api/anytls/users/:userId/link` — admin preview of `anytls://` links
+- `POST /api/anytls/restart` — `POST /node/singbox/sync` on every assigned node
+- `GET /api/anytls/status` — `GET /node/singbox/status` from those nodes
+- `GET /api/anytls/subscription` — admin preview (passwords masked)
+
+Public subscription:
+
+- Links are also attached to the user's normal subscription
+  (`attachAnytlsToRenderedSubscription`, same path as qWDTT/AWG).
+- Dedicated JSON document: `GET /api/sub/:shortUuid/anytls`.
+
+Host `is_anytls` and squad `include_anytls` are already on the host and internal-squad
+APIs. Enabling `include_anytls` auto-grants an AnyTLS user (generated password) to
+squad members, the same way `include_qwdtt` works.
+
+StartXray and start-all-nodes attach the payload under
+`internals.integrations.singbox` (`SINGBOX_INTEGRATION_KEY`). After settings, users
+or instances change, the panel also calls `POST /node/singbox/sync` without restarting
+Xray.
+
+## What is still out of scope
+
+- Frontend settings / host / squad UI (follow-up frontend-X PR).
 - Installer, ufw, or production rollout.
-- mieru, naive, or TrustTunnel.
+- mieru, naive, or TrustTunnel (same sing-box process later; TrustTunnel stays a
+  separate official binary).
 - Traffic counters (sing-box clash API / connection stats can be added later).
 - Routing AnyTLS traffic into an Xray inbound or a TUN.
-

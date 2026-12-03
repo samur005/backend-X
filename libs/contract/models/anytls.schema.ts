@@ -70,3 +70,32 @@ export const AnyTlsUserLinkSchema = z.object({
     port: z.number().int(),
     uri: z.string(),
 });
+
+export const AnyTlsNodeStatusSchema = z.object({
+    nodeUuid: z.uuid(),
+    nodeName: z.string(),
+    unreachable: z.boolean().optional(),
+    supported: z.boolean().optional(),
+    enabled: z.boolean().optional(),
+    running: z.boolean().optional(),
+    pid: z.number().int().optional(),
+    uptime: z.number().int().optional(),
+    binary: z.string().optional(),
+    binaryFound: z.boolean().optional(),
+    version: z.string().optional(),
+    egress: z.literal('direct').optional(),
+    inbounds: z
+        .object({
+            anytls: z
+                .object({
+                    listenPort: z.number().int(),
+                    users: z.number().int(),
+                    tls: z.boolean(),
+                    error: z.string().optional(),
+                })
+                .optional(),
+        })
+        .optional(),
+    error: z.string().optional(),
+    lastExit: z.string().optional(),
+});

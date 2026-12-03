@@ -20,6 +20,7 @@ import { ERRORS, USERS_STATUS, EVENTS } from '@libs/contracts/constants';
 
 import { UserEvent } from '@integration-modules/notifications/interfaces';
 
+import { SyncAnytlsSquadAccessCommand } from '@modules/anytls/commands/sync-anytls-squad-access.command';
 import { SyncAwgSquadAccessCommand } from '@modules/awg/commands/sync-awg-squad-access.command';
 import { AddUserToNodeEvent } from '@modules/nodes/events/add-user-to-node';
 import { AddUsersToNodeEvent } from '@modules/nodes/events/add-users-to-node';
@@ -80,6 +81,11 @@ export class UsersService {
         }
         try {
             await this.commandBus.execute(new SyncAwgSquadAccessCommand());
+        } catch (error) {
+            this.logger.error(error);
+        }
+        try {
+            await this.commandBus.execute(new SyncAnytlsSquadAccessCommand());
         } catch (error) {
             this.logger.error(error);
         }

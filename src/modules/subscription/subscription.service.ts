@@ -17,6 +17,8 @@ import { THwidSettings } from '@libs/contracts/models';
 
 import { UserHwidDeviceEvent } from '@integration-modules/notifications/interfaces';
 
+import { attachAnytlsToRenderedSubscription } from '@modules/anytls/anytls-links';
+import { GetAnytlsUserLinkQuery } from '@modules/anytls/queries';
 import { attachAwgToRenderedSubscription } from '@modules/awg/awg-links';
 import { GetAwgUserLinkQuery } from '@modules/awg/queries';
 import { ExternalSquadEntity } from '@modules/external-squads/entities/external-squad.entity';
@@ -323,6 +325,20 @@ export class SubscriptionService {
                     srrContext.matchedResponseType,
                     subscription.subscription,
                     olcrtcLinks,
+                );
+            }
+
+            const anytlsLinks = await this.queryBus
+                .execute(new GetAnytlsUserLinkQuery(user.response.id))
+                .catch((error: unknown) => {
+                    this.logger.warn(`anytls links: ${error}`);
+                    return [] as string[];
+                });
+            if (anytlsLinks.length > 0) {
+                subscription.subscription = attachAnytlsToRenderedSubscription(
+                    srrContext.matchedResponseType,
+                    subscription.subscription,
+                    anytlsLinks,
                 );
             }
 
