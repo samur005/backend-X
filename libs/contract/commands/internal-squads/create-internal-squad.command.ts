@@ -31,6 +31,7 @@ export namespace CreateInternalSquadCommand {
         includeAnytls: z.boolean().optional(),
         includeMieru: z.boolean().optional(),
         includeNaive: z.boolean().optional(),
+        includeTrustTunnel: z.boolean().optional(),
     });
 
     export const ResponseSchema = z.object({
