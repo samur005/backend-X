@@ -83,6 +83,7 @@ model Users {
   olcrtcNodeTraffic              OlcrtcUserNodeTraffic[]
   anytlsAccess                   AnyTlsUsers?
   mieruAccess                    MieruUsers?
+  naiveAccess                    NaiveUsers?
 
   externalSquad ExternalSquads? @relation(fields: [externalSquadUuid], references: [uuid], onDelete: SetNull)
 
@@ -228,6 +229,7 @@ model Nodes {
   olcrtcTraffic    OlcrtcUserNodeTraffic[]
   anytlsInstance   AnyTlsInstances?
   mieruInstance    MieruInstances?
+  naiveInstance    NaiveInstances?
 
   @@index([id])
   @@map("nodes")
@@ -333,6 +335,9 @@ model Hosts {
   // mieru is served by the official mita binary on node-X, its own sidecar.
   // Same subscription-face pattern as the other sidecar hosts.
   isMieru  Boolean @default(false) @map("is_mieru")
+  // naive is the second inbound of the official sing-box sidecar on node-X.
+  // Same subscription-face pattern as the other sidecar hosts.
+  isNaive  Boolean @default(false) @map("is_naive")
 
   configProfileInbounds ConfigProfileInbounds? @relation(fields: [configProfileInboundUuid], references: [uuid], onDelete: SetNull)
   configProfiles        ConfigProfiles?        @relation(fields: [configProfileUuid], references: [uuid], onDelete: SetNull)
@@ -419,6 +424,7 @@ model InternalSquads {
   includeOlcrtc Boolean @default(false) @map("include_olcrtc")
   includeAnytls Boolean @default(false) @map("include_anytls")
   includeMieru  Boolean @default(false) @map("include_mieru")
+  includeNaive  Boolean @default(false) @map("include_naive")
 
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
@@ -1130,4 +1136,84 @@ model MieruUsers {
   user Users @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@map("mieru_users")
+}
+
+/// naive global settings, one row.
+/// Combined Remnawave X work is AGPL-3.0-only. Field meanings follow
+/// samur005/3s-ui naive inbound (GPL-3.0) and the official sing-box naive
+/// inbound (GPL-3.0-or-later). node-X runs sing-box as its sidecar, in the
+/// same process as AnyTLS.
+model NaiveSettings {
+  id Int @id @default(1)
+
+  enabled Boolean @default(false)
+  remark  String  @default("naive")
+
+  defaultListenPort            Int     @default(56012) @map("default_listen_port")
+  // 'both' (HTTP/2 + HTTP/3 on one port) | 'tcp' (HTTP/2) | 'udp' (HTTP/3, QUIC)
+  defaultNetwork               String  @default("both") @map("default_network")
+  // '' (sing-box default, bbr) | 'bbr' | 'cubic' | 'reno'
+  defaultQuicCongestionControl String  @default("") @map("default_quic_congestion_control")
+  defaultSni                   String  @default("") @map("default_sni")
+  // '' = no ALPN in links and none forced on the listener.
+  defaultAlpn                  String  @default("") @map("default_alpn")
+  defaultInsecure              Boolean @default(false) @map("default_insecure")
+  defaultCertificatePem        String  @default("") @map("default_certificate_pem")
+  defaultKeyPem                String  @default("") @map("default_key_pem")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+
+  @@map("naive_settings")
+}
+
+/// One naive inbound per node, inside that node's sing-box sidecar.
+model NaiveInstances {
+  uuid String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+
+  nodeUuid String @unique @map("node_uuid") @db.Uuid
+
+  listen                String @default("0.0.0.0")
+  listenPort            Int    @default(56012) @map("listen_port")
+  // '' = use the settings default.
+  network               String @default("")
+  quicCongestionControl String @default("") @map("quic_congestion_control")
+
+  sni             String  @default("")
+  alpn            String  @default("")
+  insecure        Boolean @default(false)
+  // 'auto' (node-X finds a certificate on the node) | 'pem' | 'files' | 'self-signed'
+  certSource      String  @default("auto") @map("cert_source")
+  certificatePem  String  @default("") @map("certificate_pem")
+  keyPem          String  @default("") @map("key_pem")
+  certificatePath String  @default("") @map("certificate_path")
+  keyPath         String  @default("") @map("key_path")
+
+  // Public address override for links. Empty = host address, then node address.
+  endpoint String @default("")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+
+  node Nodes @relation(fields: [nodeUuid], references: [uuid], onDelete: Cascade)
+
+  @@map("naive_instances")
+}
+
+/// Per-user naive credentials. One username/password works on every node's
+/// inbound (users-on-one-inbound, like AnyTLS and qWDTT).
+model NaiveUsers {
+  userId BigInt @id @map("user_id")
+
+  enabled         Boolean @default(true)
+  grantedManually Boolean @default(true) @map("granted_manually")
+  name            String  @unique
+  password        String
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+
+  user Users @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("naive_users")
 }

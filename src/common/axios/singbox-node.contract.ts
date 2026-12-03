@@ -2,14 +2,14 @@
  * Typed copy of the Remnawave X sing-box routes added to node-X/libs/contract.
  * Keep this file in sync with node-X.
  *
- * AnyTLS, and later mieru and naive, share ONE official sing-box sidecar
+ * AnyTLS and naive share ONE official sing-box sidecar
  * (GPL-3.0-or-later). StartXray internals.integrations.singbox carries
  * INodeSingboxSyncRequest; POST /node/singbox/sync takes the same body
  * without an Xray restart. GET /node/singbox/status reports the process
  * and each inbound section.
  *
- * TrustTunnel, when added, will be a separate official binary, not a
- * section on this object.
+ * mieru (official mita) and TrustTunnel are separate official binaries,
+ * not sections on this object.
  *
  * Combined Remnawave X work is AGPL-3.0-only. Field names follow
  * samur005/3s-ui anytls inbound / sing-box option.AnyTLSInboundOptions
@@ -26,7 +26,10 @@ export const SINGBOX_INTEGRATION_KEY = 'singbox' as const;
 /** Default AnyTLS TCP listen port. 443 is reserved for Xray and is rejected. */
 export const ANYTLS_DEFAULT_LISTEN_PORT = 56010;
 
-/** Ports reserved for later inbounds in the same sing-box process. */
+/** Default naive listen port (TCP for HTTP/2 and UDP for HTTP/3). 443 is rejected. */
+export const NAIVE_DEFAULT_LISTEN_PORT = 56012;
+
+/** Ports reserved for the inbounds and sidecars next to Xray. */
 export const SINGBOX_RESERVED_LISTEN_PORTS = {
     anytls: 56010,
     mieru: 56011,
@@ -51,6 +54,10 @@ export interface INodeSingboxAnytlsTls {
     // Node-local paths, used as-is when cert_source is 'files'.
     certificatePath?: string;
     keyPath?: string;
+    // naive cert_source 'auto': node-X finds a certificate on the node for
+    // serverName / autoDomains and never falls back to self-signed.
+    auto?: boolean;
+    autoDomains?: string[];
 }
 
 export interface INodeSingboxAnytlsInbound {
@@ -61,12 +68,29 @@ export interface INodeSingboxAnytlsInbound {
     tls: INodeSingboxAnytlsTls;
 }
 
+export const NAIVE_NETWORK_VALUES = ['both', 'tcp', 'udp'] as const;
+export type TNaiveNetwork = (typeof NAIVE_NETWORK_VALUES)[number];
+
+export interface INodeSingboxNaiveUser {
+    name: string;
+    password: string;
+}
+
+export interface INodeSingboxNaiveInbound {
+    listen: string;
+    listenPort: number;
+    /** both = HTTP/2 (tcp) and HTTP/3 (udp, QUIC) on one port. */
+    network: TNaiveNetwork;
+    users: INodeSingboxNaiveUser[];
+    quicCongestionControl?: 'bbr' | 'cubic' | 'reno';
+    tls: INodeSingboxAnytlsTls;
+}
+
 export interface INodeSingboxSyncRequest {
     enabled: boolean;
     anytls: INodeSingboxAnytlsInbound | null;
-    // Reserved for later inbounds in this same process:
-    // mieru?: INodeSingboxMieruInbound | null;
-    // naive?: INodeSingboxNaiveInbound | null;
+    /** Optional: a node-X that predates naive ignores it. */
+    naive?: INodeSingboxNaiveInbound | null;
 }
 
 export interface INodeSingboxSyncResponse {
@@ -77,6 +101,14 @@ export interface INodeSingboxSyncResponse {
 
 export interface INodeSingboxAnytlsInboundStatus {
     listenPort: number;
+    users: number;
+    tls: boolean;
+    error?: string;
+}
+
+export interface INodeSingboxNaiveInboundStatus {
+    listenPort: number;
+    network: TNaiveNetwork;
     users: number;
     tls: boolean;
     error?: string;
@@ -94,6 +126,7 @@ export interface INodeSingboxStatusResponse {
     egress: 'direct';
     inbounds: {
         anytls?: INodeSingboxAnytlsInboundStatus;
+        naive?: INodeSingboxNaiveInboundStatus;
     };
     error?: string;
     lastExit?: string;
