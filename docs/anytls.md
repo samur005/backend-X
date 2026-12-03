@@ -52,6 +52,11 @@ enter Xray. There is no TUN device and no iptables `MASQUERADE`, so the node con
 does **not** need extra `NET_ADMIN` for this integration (host network is already how
 node-X runs).
 
+Private and loopback destinations are refused: node-X adds a `resolve` rule and an
+`ip_is_private` -> `reject` rule scoped to the sidecar's inbound tags (`anytls-in`, and
+`naive-in` when naive is on), so a client cannot reach the node's own services or its
+private networks (node-X#8; earlier node-X releases allowed it).
+
 This is the same "leave via the node WAN" idea as qWDTT v1 (`docs/qwdtt.md`), but
 implemented as a normal proxy outbound rather than sidecar NAT.
 

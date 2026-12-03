@@ -37,12 +37,11 @@ with `TCP port N is already in use` / `UDP port N is already in use`.
 
 ## Egress and private networks
 
-Egress is `direct` (the node's own source address), like AnyTLS. Unlike AnyTLS, the naive
-inbound gets two route rules (`resolve`, then `reject` for `ip_is_private`), so a client
-cannot reach the node's loopback or private networks through it (verified, see below). The
-rules are scoped to the naive inbound; AnyTLS behaviour is unchanged. AnyTLS still lets a
-client reach loopback / private addresses (also verified): a follow-up should add the same
-scoped rule for the AnyTLS inbound.
+Egress is `direct` (the node's own source address), like AnyTLS. node-X adds two route
+rules (`resolve`, then `reject` for `ip_is_private`) scoped to the sidecar's inbound tags
+(`anytls-in`, `naive-in`), so a client cannot reach the node's loopback or private
+networks through either inbound (verified, see below; node-X#8 closed the same gap for
+AnyTLS, which previously reached loopback).
 
 ## One payload per node
 
@@ -160,8 +159,8 @@ Errors `A297`–`A304`.
   process, re-sync kept the same pid) and as client (`naive` outbound, libcronet) built from
   the generated `naive+https://` and `naive+quic://` links (percent-decoding gave the right
   credentials): HTTPS request through each returned 200; loopback destinations by IP and as
-  `localhost` were refused on both transports, while the AnyTLS inbound of the same process
-  still worked (and, as noted above, still reaches loopback).
+  `localhost` were refused on both transports, and the AnyTLS inbound of the same process
+  worked and refused loopback too (after the node-X#8 AnyTLS guard).
 - Not verified: the legacy `http2://` link (no official client in the box that reads it),
   real NaiveProxy (Chromium) client, a publicly trusted certificate.
 
