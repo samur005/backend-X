@@ -21,7 +21,7 @@ import {
 import { HostsEntity } from './entities/hosts.entity';
 import { HostsRepository } from './repositories/hosts.repository';
 
-type TSidecarHostKind = 'qwdtt' | 'awg' | 'olcrtc' | 'anytls' | 'mieru' | 'conflict';
+type TSidecarHostKind = 'qwdtt' | 'awg' | 'olcrtc' | 'anytls' | 'mieru' | 'naive' | 'conflict';
 
 function sidecarHostKind(
     isQwdtt: boolean,
@@ -29,12 +29,16 @@ function sidecarHostKind(
     isOlcrtc = false,
     isAnytls = false,
     isMieru = false,
+    isNaive = false,
 ): TSidecarHostKind | null {
-    if ([isQwdtt, isAwg, isOlcrtc, isAnytls, isMieru].filter(Boolean).length > 1) {
+    if ([isQwdtt, isAwg, isOlcrtc, isAnytls, isMieru, isNaive].filter(Boolean).length > 1) {
         return 'conflict';
     }
     if (isMieru) {
         return 'mieru';
+    }
+    if (isNaive) {
+        return 'naive';
     }
     if (isAnytls) {
         return 'anytls';
@@ -55,6 +59,9 @@ function sidecarHostNodeError(kind: TSidecarHostKind) {
     if (kind === 'mieru') {
         return ERRORS.MIERU_HOST_NODE_REQUIRED;
     }
+    if (kind === 'naive') {
+        return ERRORS.NAIVE_HOST_NODE_REQUIRED;
+    }
     if (kind === 'anytls') {
         return ERRORS.ANYTLS_HOST_NODE_REQUIRED;
     }
@@ -73,6 +80,9 @@ function sidecarHostNodeError(kind: TSidecarHostKind) {
 function sidecarHostPrivateError(kind: TSidecarHostKind) {
     if (kind === 'mieru') {
         return ERRORS.MIERU_HOST_PRIVATE_PEER;
+    }
+    if (kind === 'naive') {
+        return ERRORS.NAIVE_HOST_PRIVATE_PEER;
     }
     if (kind === 'anytls') {
         return ERRORS.ANYTLS_HOST_PRIVATE_PEER;
@@ -126,7 +136,15 @@ export class HostsService {
             const isOlcrtc = Boolean(dto.isOlcrtc);
             const isAnytls = Boolean(dto.isAnytls);
             const isMieru = Boolean(dto.isMieru);
-            const sidecarKind = sidecarHostKind(isQwdtt, isAwg, isOlcrtc, isAnytls, isMieru);
+            const isNaive = Boolean(dto.isNaive);
+            const sidecarKind = sidecarHostKind(
+                isQwdtt,
+                isAwg,
+                isOlcrtc,
+                isAnytls,
+                isMieru,
+                isNaive,
+            );
             let configProfileUuid: string | null = null;
             let configProfileInboundUuid: string | null = null;
 
@@ -177,6 +195,7 @@ export class HostsService {
                 isOlcrtc,
                 isAnytls,
                 isMieru,
+                isNaive,
                 xhttpExtraParams: nullifyEmpty(xhttpExtraParams),
                 muxParams: nullifyEmpty(muxParams),
                 sockoptParams: nullifyEmpty(sockoptParams),
@@ -296,7 +315,15 @@ export class HostsService {
             const isOlcrtc = dto.isOlcrtc ?? host.isOlcrtc;
             const isAnytls = dto.isAnytls ?? host.isAnytls;
             const isMieru = dto.isMieru ?? host.isMieru;
-            const sidecarKind = sidecarHostKind(isQwdtt, isAwg, isOlcrtc, isAnytls, isMieru);
+            const isNaive = dto.isNaive ?? host.isNaive;
+            const sidecarKind = sidecarHostKind(
+                isQwdtt,
+                isAwg,
+                isOlcrtc,
+                isAnytls,
+                isMieru,
+                isNaive,
+            );
             let configProfileUuid: string | null | undefined;
             let configProfileInboundUuid: string | null | undefined;
 
@@ -362,6 +389,7 @@ export class HostsService {
                 isOlcrtc,
                 isAnytls,
                 isMieru,
+                isNaive,
                 xhttpExtraParams,
                 muxParams,
                 sockoptParams,
@@ -569,6 +597,7 @@ export class HostsService {
                 dto.isOlcrtc !== undefined ||
                 dto.isAnytls !== undefined ||
                 dto.isMieru !== undefined ||
+                dto.isNaive !== undefined ||
                 dto.address !== undefined ||
                 nodes !== undefined;
             const existingHosts = shouldInspectHosts
@@ -587,9 +616,14 @@ export class HostsService {
             };
 
             if (
-                [dto.isQwdtt, dto.isAwg, dto.isOlcrtc, dto.isAnytls, dto.isMieru].filter(
-                    (v) => v === true,
-                ).length > 1
+                [
+                    dto.isQwdtt,
+                    dto.isAwg,
+                    dto.isOlcrtc,
+                    dto.isAnytls,
+                    dto.isMieru,
+                    dto.isNaive,
+                ].filter((v) => v === true).length > 1
             ) {
                 return fail(ERRORS.HOST_SIDECAR_TYPE_CONFLICT);
             }
@@ -601,6 +635,7 @@ export class HostsService {
                     dto.isOlcrtc ?? host.isOlcrtc,
                     dto.isAnytls ?? host.isAnytls,
                     dto.isMieru ?? host.isMieru,
+                    dto.isNaive ?? host.isNaive,
                 ];
                 return next.filter(Boolean).length > 1;
             });
@@ -627,18 +662,21 @@ export class HostsService {
                 dto.isAwg === true ||
                 dto.isOlcrtc === true ||
                 dto.isAnytls === true ||
-                dto.isMieru === true
+                dto.isMieru === true ||
+                dto.isNaive === true
             ) {
                 const kind: TSidecarHostKind =
-                    dto.isMieru === true
-                        ? 'mieru'
-                        : dto.isAnytls === true
-                          ? 'anytls'
-                          : dto.isOlcrtc === true
-                            ? 'olcrtc'
-                            : dto.isAwg === true
-                              ? 'awg'
-                              : 'qwdtt';
+                    dto.isNaive === true
+                        ? 'naive'
+                        : dto.isMieru === true
+                          ? 'mieru'
+                          : dto.isAnytls === true
+                            ? 'anytls'
+                            : dto.isOlcrtc === true
+                              ? 'olcrtc'
+                              : dto.isAwg === true
+                                ? 'awg'
+                                : 'qwdtt';
                 if (!nodes || nodes.length !== 1) {
                     return fail(sidecarHostNodeError(kind));
                 }
@@ -654,7 +692,8 @@ export class HostsService {
                 dto.isAwg === false ||
                 dto.isOlcrtc === false ||
                 dto.isAnytls === false ||
-                dto.isMieru === false
+                dto.isMieru === false ||
+                dto.isNaive === false
             ) {
                 if (!inboundObj?.configProfileUuid || !inboundObj?.configProfileInboundUuid) {
                     return fail(ERRORS.CONFIG_PROFILE_INBOUND_NOT_FOUND_IN_SPECIFIED_PROFILE);
@@ -691,6 +730,13 @@ export class HostsService {
                 if (dto.address !== undefined && addressIsPrivate(dto.address, dto.port)) {
                     return fail(ERRORS.MIERU_HOST_PRIVATE_PEER);
                 }
+            } else if (existingHosts.some((host) => host.isNaive)) {
+                if (nodes !== undefined && nodes.length !== 1) {
+                    return fail(ERRORS.NAIVE_HOST_NODE_REQUIRED);
+                }
+                if (dto.address !== undefined && addressIsPrivate(dto.address, dto.port)) {
+                    return fail(ERRORS.NAIVE_HOST_PRIVATE_PEER);
+                }
             }
 
             let configProfileUuid: string | null | undefined;
@@ -700,7 +746,8 @@ export class HostsService {
                 dto.isAwg === true ||
                 dto.isOlcrtc === true ||
                 dto.isAnytls === true ||
-                dto.isMieru === true
+                dto.isMieru === true ||
+                dto.isNaive === true
             ) {
                 configProfileUuid = null;
                 configProfileInboundUuid = null;
