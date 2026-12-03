@@ -66,6 +66,36 @@ describe('anytls settings validation', () => {
         );
     });
 
+
+    it('cert_source=pem accepts a stored instance PEM or the global default', () => {
+        assert.match(validateAnytlsInstance({ certSource: 'pem' }) ?? '', /certificate PEM/);
+        assert.equal(
+            validateAnytlsInstance(
+                { certSource: 'pem' },
+                { certificatePem: 'DEFAULT-CERT', keyPem: 'DEFAULT-KEY' },
+            ),
+            null,
+        );
+        assert.equal(
+            validateAnytlsInstance(
+                { certSource: 'pem', certificatePem: 'NEW-CERT' },
+                { certificatePem: 'OLD-CERT', keyPem: 'OLD-KEY' },
+            ),
+            null,
+        );
+        assert.match(
+            validateAnytlsInstance({ certSource: 'files' }, { certificatePath: '/c.pem' }) ?? '',
+            /key path/,
+        );
+        assert.equal(
+            validateAnytlsInstance(
+                { certSource: 'files' },
+                { certificatePath: '/c.pem', keyPath: '/k.pem' },
+            ),
+            null,
+        );
+    });
+
     it('resolves cert source from what was actually provided', () => {
         assert.equal(resolveCertSource({}), 'self-signed');
         assert.equal(
