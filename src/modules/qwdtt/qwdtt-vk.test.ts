@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { QwdttVkClient, type VkPoster } from './qwdtt-vk';
+import { QwdttVkClient, VkTransportError, type VkPoster } from './qwdtt-vk';
+
+const COOKIES = JSON.stringify([{ name: 'remixsid', value: 'x' }]);
 
 function poster(map: Record<string, unknown>): VkPoster {
     return async (endpoint) => {
@@ -45,27 +47,101 @@ describe('createCall / callAlive', () => {
         assert.equal(call.callId, 'c1');
     });
 
-    it('treats a VK API error on getCallPreview as a dead call, not a transport error', async () => {
+    it('checks liveness with a web token and treats ok_join_link as alive', async () => {
+        const endpoints: string[] = [];
+        const vk = new QwdttVkClient(async (endpoint, _form, headers) => {
+            endpoints.push(endpoint);
+            if (endpoint.includes('act=web_token')) {
+                assert.match(headers.Cookie ?? '', /remixsid=/);
+                return JSON.stringify({ data: { access_token: 'tok' } });
+            }
+            if (endpoint.includes('method/calls.getCallPreview')) {
+                assert.equal(headers.Authorization, 'Bearer tok');
+                return JSON.stringify({
+                    response: { ok_join_link: 'https://vk.ru/call/join/AbCd' },
+                });
+            }
+            throw new Error(`unexpected endpoint ${endpoint}`);
+        });
+        assert.equal(await vk.callAlive('AbCd', COOKIES), true);
+        assert.equal(
+            endpoints.some((endpoint) => endpoint.includes('get_anonym_token')),
+            false,
+        );
+    });
+
+    it('treats a not-found preview (104) as a dead call', async () => {
         const vk = new QwdttVkClient(
             poster({
-                'act=get_anonym_token': { data: { access_token: 'anon' } },
+                'act=web_token': { data: { access_token: 'tok' } },
                 'method/calls.getCallPreview': {
                     error: { error_code: 104, error_msg: 'not found' },
                 },
             }),
         );
-        assert.equal(await vk.callAlive('AbCd'), false);
+        assert.equal(await vk.callAlive('AbCd', COOKIES), false);
     });
 
-    it('treats a live preview as alive', async () => {
+    it('treats a successful preview without a join link as a dead call', async () => {
         const vk = new QwdttVkClient(
             poster({
-                'act=get_anonym_token': { data: { access_token: 'anon' } },
+                'act=web_token': { data: { access_token: 'tok' } },
+                'method/calls.getCallPreview': { response: {} },
+            }),
+        );
+        assert.equal(await vk.callAlive('AbCd', COOKIES), false);
+    });
+
+    it('does not treat auth policy error 9005 as a dead call', async () => {
+        const vk = new QwdttVkClient(
+            poster({
+                'act=web_token': { data: { access_token: 'tok' } },
                 'method/calls.getCallPreview': {
-                    response: { ok_join_link: 'https://vk.ru/call/join/AbCd' },
+                    error: {
+                        error_code: 9005,
+                        error_msg: 'Call requires auth: anonymous calls are disabled',
+                    },
                 },
             }),
         );
-        assert.equal(await vk.callAlive('AbCd'), true);
+        await assert.rejects(
+            () => vk.callAlive('AbCd', COOKIES),
+            (error: unknown) => {
+                assert.ok(error instanceof VkTransportError);
+                assert.match(String(error), /9005/);
+                return true;
+            },
+        );
+    });
+
+    it('throws when cookies are missing instead of reporting the hash as dead', async () => {
+        const vk = new QwdttVkClient(poster({}));
+        await assert.rejects(() => vk.callAlive('AbCd'), /cookies are not set/);
+        await assert.rejects(() => vk.callAlive('AbCd', ''), /cookies are not set/);
+        await assert.rejects(() => vk.callAlive('AbCd', '   '), /cookies are not set/);
+    });
+
+    it('redacts tokens from surfaced API error text', async () => {
+        const vk = new QwdttVkClient(
+            poster({
+                'act=web_token': { data: { access_token: 'tok' } },
+                'method/calls.getCallPreview': {
+                    error: {
+                        error_code: 5,
+                        error_msg: 'User authorization failed: vk1.a.secret-token-value',
+                    },
+                },
+            }),
+        );
+        await assert.rejects(
+            () => vk.callAlive('AbCd', COOKIES),
+            (error: unknown) => {
+                assert.ok(error instanceof VkTransportError);
+                assert.match(String(error), /VK API 5/);
+                assert.doesNotMatch(String(error), /vk1\.a/);
+                assert.match(String(error), /\[redacted\]/);
+                return true;
+            },
+        );
     });
 });

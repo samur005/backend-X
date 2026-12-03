@@ -68,7 +68,12 @@ This is the same behaviour 3s-ui uses when `RouteThroughCore` is off.
    replaced automatically. Same idea as 3s-ui `S3UI_VK_HASH`.
 2. **VK cookies + VK API**, ported from 3s-ui `qwdtt/vk.go`:
    `remixsid` cookies → `login.vk.ru/?act=web_token` → `calls.start` /
-   `calls.getCallPreview` (anonymous token) / `calls.forceFinish`.
+   `calls.getCallPreview` (authenticated web token; VK disabled anonymous
+   previews with error 9005) / `calls.forceFinish`.
+   «Проверить хеши» and auto-maintain treat a call as ended only when the
+   preview succeeds without a live join link, or VK returns a genuine
+   not-found error (104). Auth, policy, token, and transport failures are
+   reported as unknown and do not rotate hashes.
    Auto-maintain replaces a hash only after two consecutive "call ended"
    answers.
 3. **Optional remote WDTT panel** (`ildarmaga/wdtt` style)
