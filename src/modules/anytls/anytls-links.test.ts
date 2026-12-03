@@ -1,4 +1,5 @@
-import { describe, expect, test } from 'bun:test';
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
 
 import {
     attachAnytlsToJsonConfig,
@@ -17,7 +18,7 @@ const SPECIAL =
 const V6 = 'anytls://abc@[2001:db8::1]:56010?security=tls&alpn=h2,http/1.1';
 
 describe('anytls:// links (3s-ui anytlsLink / getTlsParams)', () => {
-    test('matches the 3s-ui fixture for a simple password and insecure TLS', () => {
+    it('matches the 3s-ui fixture for a simple password and insecure TLS', () => {
         const got = renderAnytlsLink({
             password: 'testpass',
             server: 'de.example.com',
@@ -25,10 +26,10 @@ describe('anytls:// links (3s-ui anytlsLink / getTlsParams)', () => {
             remark: 'Germany',
             tls: { sni: 'de.example.com', insecure: true },
         });
-        expect(got).toBe(SIMPLE);
+        assert.equal(got, SIMPLE);
     });
 
-    test('encodes userinfo and the fragment the way Go url.URL does', () => {
+    it('encodes userinfo and the fragment the way Go url.URL does', () => {
         const got = renderAnytlsLink({
             password: 'p@ss word/x',
             server: 'node.example.com',
@@ -36,83 +37,86 @@ describe('anytls:// links (3s-ui anytlsLink / getTlsParams)', () => {
             remark: 'Steal · AnyTLS',
             tls: { sni: 'node.example.com' },
         });
-        expect(got).toBe(SPECIAL);
+        assert.equal(got, SPECIAL);
     });
 
-    test('brackets an IPv6 literal in the authority', () => {
-        expect(hostForUri('2001:db8::1')).toBe('[2001:db8::1]');
-        expect(hostForUri('[2001:db8::1]')).toBe('[2001:db8::1]');
-        expect(hostForUri('example.com:443')).toBe('example.com:443');
-        expect(
+    it('brackets an IPv6 literal in the authority', () => {
+        assert.equal(hostForUri('2001:db8::1'), '[2001:db8::1]');
+        assert.equal(hostForUri('[2001:db8::1]'), '[2001:db8::1]');
+        assert.equal(hostForUri('example.com:443'), 'example.com:443');
+        assert.equal(
             renderAnytlsLink({
                 password: 'abc',
                 server: '2001:db8::1',
                 port: 56010,
                 tls: { alpn: 'h2,http/1.1' },
             }),
-        ).toBe(V6);
+            V6,
+        );
     });
 
-    test('writes alpn raw so clients do not negotiate http%2F1.1', () => {
+    it('writes alpn raw so clients do not negotiate http%2F1.1', () => {
         const got = renderAnytlsLink({
             password: 'x',
             server: 'example.com',
             port: 56010,
             tls: { alpn: ['h2', 'http/1.1'] },
         });
-        expect(got).toContain('alpn=h2,http/1.1');
-        expect(got).not.toContain('http%2F1.1');
-        expect(got).toContain('security=tls');
-        expect(got).not.toContain('insecure=');
+        assert.ok(got.includes('alpn=h2,http/1.1'));
+        assert.ok(!got.includes('http%2F1.1'));
+        assert.ok(got.includes('security=tls'));
+        assert.ok(!got.includes('insecure='));
     });
 
-    test('drops an alpn value that would inject query parameters', () => {
+    it('drops an alpn value that would inject query parameters', () => {
         const got = renderAnytlsLink({
             password: 'x',
             server: 'example.com',
             port: 56010,
             tls: { alpn: 'h2,http/1.1&evil=1' },
         });
-        expect(got).not.toContain('evil=1');
-        expect(got).not.toContain('alpn=');
+        assert.ok(!got.includes('evil=1'));
+        assert.ok(!got.includes('alpn='));
     });
 });
 
 describe('attachAnytlsToRenderedSubscription', () => {
     const link = SIMPLE;
 
-    test('appends anytls:// lines to an XRAY_BASE64 subscription', () => {
+    it('appends anytls:// lines to an XRAY_BASE64 subscription', () => {
         const body = Buffer.from('vless://a\nqwdtt://b').toString('base64');
         const out = attachAnytlsToRenderedSubscription('XRAY_BASE64', body, [link]);
-        expect(Buffer.from(out, 'base64').toString('utf8')).toBe(`vless://a\nqwdtt://b\n${link}`);
+        assert.equal(Buffer.from(out, 'base64').toString('utf8'), `vless://a\nqwdtt://b\n${link}`);
     });
 
-    test('coexists with already-attached qWDTT and AWG lines', () => {
+    it('coexists with already-attached qWDTT and AWG lines', () => {
         const body = Buffer.from('vless://a\nqwdtt://b\nvpn://c').toString('base64');
         const out = attachAnytlsToRenderedSubscription('XRAY_BASE64', body, [link]);
-        expect(Buffer.from(out, 'base64').toString('utf8')).toBe(
+        assert.equal(
+            Buffer.from(out, 'base64').toString('utf8'),
             `vless://a\nqwdtt://b\nvpn://c\n${link}`,
         );
     });
 
-    test('puts links on a JSON object and leaves a top-level array alone', () => {
+    it('puts links on a JSON object and leaves a top-level array alone', () => {
         const json = JSON.parse(attachAnytlsToJsonConfig('{"outbounds":[]}', [link]));
-        expect(json.anytls.links).toEqual([link]);
-        expect(attachAnytlsToJsonConfig('[1]', [link])).toBe('[1]');
+        assert.deepEqual(json.anytls.links, [link]);
+        assert.equal(attachAnytlsToJsonConfig('[1]', [link]), '[1]');
     });
 
-    test('appends an anytls YAML block', () => {
+    it('appends an anytls YAML block', () => {
         const yaml = attachAnytlsToYamlConfig('proxies: []\n', [link]);
-        expect(yaml).toContain('anytls:');
-        expect(yaml).toContain(JSON.stringify(link));
+        assert.ok(yaml.includes('anytls:'));
+        assert.ok(yaml.includes(JSON.stringify(link)));
     });
 
-    test('leaves browser bodies and empty link lists alone', () => {
-        expect(attachAnytlsToRenderedSubscription('BROWSER', 'x', [link])).toBe('x');
-        expect(attachAnytlsToRenderedSubscription('XRAY_JSON', '{}', [])).toBe('{}');
-        expect(
+    it('leaves browser bodies and empty link lists alone', () => {
+        assert.equal(attachAnytlsToRenderedSubscription('BROWSER', 'x', [link]), 'x');
+        assert.equal(attachAnytlsToRenderedSubscription('XRAY_JSON', '{}', []), '{}');
+        assert.deepEqual(
             JSON.parse(attachAnytlsToRenderedSubscription('SINGBOX', '{}', [link])).anytls.links,
-        ).toEqual([link]);
-        expect(attachAnytlsToRenderedSubscription('MIHOMO', '', [link])).toContain('anytls:');
+            [link],
+        );
+        assert.ok(attachAnytlsToRenderedSubscription('MIHOMO', '', [link]).includes('anytls:'));
     });
 });

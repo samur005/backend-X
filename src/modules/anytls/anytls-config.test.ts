@@ -1,4 +1,5 @@
-import { describe, expect, test } from 'bun:test';
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
 
 import {
     ANYTLS_DEFAULT_LISTEN_PORT,
@@ -12,79 +13,86 @@ import {
 } from './anytls-config';
 
 describe('anytls settings validation', () => {
-    test('default listen port is 56010, not 443', () => {
-        expect(ANYTLS_DEFAULT_LISTEN_PORT).toBe(56010);
-        expect(validateListenPort(56010)).toBeNull();
-        expect(validateListenPort(443)).toMatch(/reserved for Xray/);
-        expect(validateListenPort(0)).toMatch(/out of range/);
-        expect(validateListenPort(70000)).toMatch(/out of range/);
+    it('default listen port is 56010, not 443', () => {
+        assert.equal(ANYTLS_DEFAULT_LISTEN_PORT, 56010);
+        assert.equal(validateListenPort(56010), null);
+        assert.match(validateListenPort(443) ?? '', /reserved for Xray/);
+        assert.match(validateListenPort(0) ?? '', /out of range/);
+        assert.match(validateListenPort(70000) ?? '', /out of range/);
     });
 
-    test('padding scheme falls back to the sing-box / 3s-ui default', () => {
-        expect(parsePaddingScheme(undefined).join('\n')).toBe(
+    it('padding scheme falls back to the sing-box / 3s-ui default', () => {
+        assert.equal(
+            parsePaddingScheme(undefined).join('\n'),
             DEFAULT_ANYTLS_PADDING_SCHEME.join('\n'),
         );
-        expect(parsePaddingScheme('stop=8\n0=30-30\n\n1=100-400')).toEqual([
+        assert.deepEqual(parsePaddingScheme('stop=8\n0=30-30\n\n1=100-400'), [
             'stop=8',
             '0=30-30',
             '1=100-400',
         ]);
-        expect(validateAnytlsSettings({ paddingScheme: '\n\n' })).toMatch(/must not be empty/);
+        assert.match(validateAnytlsSettings({ paddingScheme: '\n\n' }) ?? '', /must not be empty/);
     });
 
-    test('alpn defaults to h2,http/1.1', () => {
-        expect(parseAlpn(undefined)).toEqual(['h2', 'http/1.1']);
-        expect(parseAlpn('h3, http/1.1')).toEqual(['h3', 'http/1.1']);
+    it('alpn defaults to h2,http/1.1', () => {
+        assert.deepEqual(parseAlpn(undefined), ['h2', 'http/1.1']);
+        assert.deepEqual(parseAlpn('h3, http/1.1'), ['h3', 'http/1.1']);
     });
 
-    test('rejects an unknown cert source and incomplete pem/files', () => {
-        expect(validateAnytlsInstance({ certSource: 'acme' })).toMatch(/must be one of/);
-        expect(
+    it('rejects an unknown cert source and incomplete pem/files', () => {
+        assert.match(validateAnytlsInstance({ certSource: 'acme' }) ?? '', /must be one of/);
+        assert.match(
             validateAnytlsInstance({
                 listenPort: 56010,
                 certSource: 'pem',
                 certificatePem: 'CERT',
-            }),
-        ).toMatch(/key PEM/);
-        expect(
+            }) ?? '',
+            /key PEM/,
+        );
+        assert.match(
             validateAnytlsInstance({
                 certSource: 'files',
                 certificatePath: '/etc/ssl/cert.pem',
-            }),
-        ).toMatch(/key path/);
-        expect(
+            }) ?? '',
+            /key path/,
+        );
+        assert.equal(
             validateAnytlsInstance({
                 listen: '0.0.0.0',
                 listenPort: 56010,
                 certSource: 'self-signed',
             }),
-        ).toBeNull();
+            null,
+        );
     });
 
-    test('resolves cert source from what was actually provided', () => {
-        expect(resolveCertSource({})).toBe('self-signed');
-        expect(
+    it('resolves cert source from what was actually provided', () => {
+        assert.equal(resolveCertSource({}), 'self-signed');
+        assert.equal(
             resolveCertSource({
                 certificatePem: 'CERT',
                 keyPem: 'KEY',
             }),
-        ).toBe('pem');
-        expect(
+            'pem',
+        );
+        assert.equal(
             resolveCertSource({
                 certificatePath: '/cert.pem',
                 keyPath: '/key.pem',
             }),
-        ).toBe('files');
+            'files',
+        );
     });
 
-    test('global settings accept an empty default cert (instances can fill it in)', () => {
-        expect(
+    it('global settings accept an empty default cert (instances can fill it in)', () => {
+        assert.equal(
             validateAnytlsSettings({
                 defaultListenPort: 56010,
                 defaultCertificatePem: '',
                 defaultKeyPem: '',
             }),
-        ).toBeNull();
-        expect(validateAnytlsSettings({ defaultListenPort: 443 })).toMatch(/reserved for Xray/);
+            null,
+        );
+        assert.match(validateAnytlsSettings({ defaultListenPort: 443 }) ?? '', /reserved for Xray/);
     });
 });
