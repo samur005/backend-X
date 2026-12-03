@@ -238,7 +238,7 @@ export const ERRORS = {
     },
     HOST_SIDECAR_TYPE_CONFLICT: {
         code: 'A044C',
-        message: 'A host can be only one of qWDTT, AWG, olcRTC, AnyTLS or mieru',
+        message: 'A host can be only one of qWDTT, AWG, olcRTC, AnyTLS, mieru or naive',
         httpCode: 400,
     },
     OLCRTC_HOST_NODE_REQUIRED: {
@@ -264,6 +264,16 @@ export const ERRORS = {
     MIERU_HOST_PRIVATE_PEER: {
         code: 'A044H',
         message: 'A mieru host must use a public peer address, not a private or local address',
+        httpCode: 400,
+    },
+    NAIVE_HOST_NODE_REQUIRED: {
+        code: 'A044I',
+        message: 'A naive host must be bound to exactly one node',
+        httpCode: 400,
+    },
+    NAIVE_HOST_PRIVATE_PEER: {
+        code: 'A044J',
+        message: 'A naive host must use a public peer address, not a private or local address',
         httpCode: 400,
     },
     HOST_REMARK_ALREADY_EXISTS: {
@@ -1557,6 +1567,51 @@ export const ERRORS = {
     MIERU_INSTANCE_ALREADY_EXISTS: {
         code: 'A296',
         message: 'This node already has a mieru listener',
+        httpCode: 409,
+    },
+    NAIVE_NOT_CONFIGURED: {
+        code: 'A297',
+        message: 'naive is not configured',
+        httpCode: 400,
+    },
+    GET_NAIVE_ERROR: {
+        code: 'A298',
+        message: 'Get naive error',
+        httpCode: 500,
+    },
+    UPDATE_NAIVE_ERROR: {
+        code: 'A299',
+        message: 'Update naive error',
+        httpCode: 500,
+    },
+    NAIVE_USER_NOT_FOUND: {
+        code: 'A300',
+        message: 'naive user not found',
+        httpCode: 404,
+    },
+    NAIVE_NODE_NOT_FOUND: {
+        code: 'A301',
+        message: 'Node for the naive listener not found',
+        httpCode: 404,
+    },
+    NAIVE_INSTANCE_NOT_FOUND: {
+        code: 'A302',
+        message: 'naive listener not found on this node',
+        httpCode: 404,
+    },
+    NAIVE_INVALID_CONFIG: {
+        code: 'A303',
+        message: 'Invalid naive configuration',
+        httpCode: 400,
+        withMessage: (message: string) => ({
+            code: 'A303',
+            message: `Invalid naive configuration: ${message}`,
+            httpCode: 400,
+        }),
+    },
+    NAIVE_INSTANCE_ALREADY_EXISTS: {
+        code: 'A304',
+        message: 'This node already has a naive listener',
         httpCode: 409,
     },
 } as const;

@@ -12,6 +12,7 @@ import { ERRORS } from '@libs/contracts/constants/errors';
 import { SyncAnytlsSquadAccessCommand } from '@modules/anytls/commands/sync-anytls-squad-access.command';
 import { SyncAwgSquadAccessCommand } from '@modules/awg/commands/sync-awg-squad-access.command';
 import { SyncMieruSquadAccessCommand } from '@modules/mieru/commands/sync-mieru-squad-access.command';
+import { SyncNaiveSquadAccessCommand } from '@modules/naive/commands/sync-naive-squad-access.command';
 import { AddUsersToNodeEvent } from '@modules/nodes/events/add-users-to-node';
 import { SyncQwdttSquadAccessCommand } from '@modules/qwdtt/commands/sync-qwdtt-squad-access.command';
 import { ValidateUserIdsQuery } from '@modules/users/queries/validate-user-ids';
@@ -61,6 +62,7 @@ export class InternalSquadService {
         try {
             await this.commandBus.execute(new SyncAnytlsSquadAccessCommand());
             await this.commandBus.execute(new SyncMieruSquadAccessCommand());
+            await this.commandBus.execute(new SyncNaiveSquadAccessCommand());
         } catch (error) {
             this.logger.error(error);
         }
@@ -102,6 +104,7 @@ export class InternalSquadService {
         includeOlcrtc = false,
         includeAnytls = false,
         includeMieru = false,
+        includeNaive = false,
     ): Promise<TResult<GetInternalSquadByUuidResponseModel>> {
         try {
             if (name === 'Default-Squad') {
@@ -116,6 +119,7 @@ export class InternalSquadService {
                 includeOlcrtc,
                 includeAnytls,
                 includeMieru,
+                includeNaive,
             );
 
             await this.syncQwdttSquadAccess();
@@ -148,6 +152,7 @@ export class InternalSquadService {
         includeOlcrtc?: boolean,
         includeAnytls?: boolean,
         includeMieru?: boolean,
+        includeNaive?: boolean,
     ): Promise<TResult<GetInternalSquadByUuidResponseModel>> {
         try {
             const internalSquad = await this.internalSquadRepository.findByUUID(uuid);
@@ -163,7 +168,8 @@ export class InternalSquadService {
                 includeAwg === undefined &&
                 includeOlcrtc === undefined &&
                 includeAnytls === undefined &&
-                includeMieru === undefined
+                includeMieru === undefined &&
+                includeNaive === undefined
             ) {
                 return fail(ERRORS.NAME_OR_INBOUNDS_REQUIRED);
             }
@@ -174,7 +180,8 @@ export class InternalSquadService {
                 includeAwg !== undefined ||
                 includeOlcrtc !== undefined ||
                 includeAnytls !== undefined ||
-                includeMieru !== undefined
+                includeMieru !== undefined ||
+                includeNaive !== undefined
             ) {
                 await this.internalSquadRepository.update({
                     uuid,
@@ -184,6 +191,7 @@ export class InternalSquadService {
                     ...(includeOlcrtc !== undefined ? { includeOlcrtc } : {}),
                     ...(includeAnytls !== undefined ? { includeAnytls } : {}),
                     ...(includeMieru !== undefined ? { includeMieru } : {}),
+                    ...(includeNaive !== undefined ? { includeNaive } : {}),
                 });
             }
 

@@ -46,6 +46,7 @@ export class HostsEntity implements Hosts {
     isOlcrtc: boolean;
     isAnytls: boolean;
     isMieru: boolean;
+    isNaive: boolean;
 
     xrayJsonTemplateUuid: string | null;
     excludeFromSubscriptionTypes: TSubscriptionTemplateType[];

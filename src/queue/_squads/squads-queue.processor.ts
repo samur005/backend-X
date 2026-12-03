@@ -10,6 +10,7 @@ import { ExternalSquadBulkActionsCommand } from '@modules/external-squads/comman
 import { InternalSquadBulkActionsCommand } from '@modules/internal-squads/commands/internal-squad-bulk-actions';
 import { GetAffectedConfigProfilesBySquadUuidQuery } from '@modules/internal-squads/queries/get-affected-config-profiles-by-squad-uuid';
 import { SyncMieruSquadAccessCommand } from '@modules/mieru/commands/sync-mieru-squad-access.command';
+import { SyncNaiveSquadAccessCommand } from '@modules/naive/commands/sync-naive-squad-access.command';
 import { SyncQwdttSquadAccessCommand } from '@modules/qwdtt/commands/sync-qwdtt-squad-access.command';
 
 import { NodesQueuesService } from '@queue/_nodes';
@@ -99,6 +100,9 @@ export class SquadsQueueProcessor extends WorkerHost {
             await this.commandBus
                 .execute(new SyncMieruSquadAccessCommand())
                 .catch((error) => this.logger.error(`mieru squad sync: ${error}`));
+            await this.commandBus
+                .execute(new SyncNaiveSquadAccessCommand())
+                .catch((error) => this.logger.error(`naive squad sync: ${error}`));
 
             return result;
         } catch (error) {
@@ -127,6 +131,9 @@ export class SquadsQueueProcessor extends WorkerHost {
             await this.commandBus
                 .execute(new SyncMieruSquadAccessCommand())
                 .catch((error) => this.logger.error(`mieru squad sync: ${error}`));
+            await this.commandBus
+                .execute(new SyncNaiveSquadAccessCommand())
+                .catch((error) => this.logger.error(`naive squad sync: ${error}`));
 
             return result;
         } catch (error) {

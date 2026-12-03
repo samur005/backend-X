@@ -36,6 +36,7 @@ export namespace UpdateHostCommand {
         isOlcrtc: z.boolean().optional(),
         isAnytls: z.boolean().optional(),
         isMieru: z.boolean().optional(),
+        isNaive: z.boolean().optional(),
         remark: z.string().min(1).max(100).optional(),
         address: z.string().optional(),
         port: z.int().optional(),

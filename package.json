@@ -38,6 +38,7 @@
     "test:olcrtc": "bun test src/modules/olcrtc/*.test.ts",
     "test:anytls": "bun test src/modules/anytls/*.test.ts",
     "test:mieru": "bun test src/modules/mieru/*.test.ts",
+    "test:naive": "bun test src/modules/naive/*.test.ts",
     "fix": "oxfmt && oxlint --fix"
   },
   "dependencies": {

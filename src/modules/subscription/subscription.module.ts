@@ -8,6 +8,7 @@ import { SUBSCRIPTION_CONTROLLER, SUBSCRIPTION_ROUTES } from '@libs/contracts/ap
 import { AnytlsModule } from '@modules/anytls/anytls.module';
 import { AwgModule } from '@modules/awg/awg.module';
 import { MieruModule } from '@modules/mieru/mieru.module';
+import { NaiveModule } from '@modules/naive/naive.module';
 import { OlcrtcModule } from '@modules/olcrtc/olcrtc.module';
 import { QwdttModule } from '@modules/qwdtt/qwdtt.module';
 import { ResponseRulesMiddleware } from '@modules/subscription-response-rules/middleware/response-rules.middleware';
@@ -27,6 +28,7 @@ import { SubscriptionService } from './subscription.service';
         OlcrtcModule,
         AnytlsModule,
         MieruModule,
+        NaiveModule,
     ],
     controllers: [SubscriptionController, SubscriptionsController],
     providers: [SubscriptionService],
@@ -72,6 +74,10 @@ export class SubscriptionModule implements NestModule {
                 },
                 {
                     path: `${SUBSCRIPTION_CONTROLLER}${SUBSCRIPTION_ROUTES.GET}/:shortUuid/mieru`,
+                    method: RequestMethod.GET,
+                },
+                {
+                    path: `${SUBSCRIPTION_CONTROLLER}${SUBSCRIPTION_ROUTES.GET}/:shortUuid/naive`,
                     method: RequestMethod.GET,
                 },
             )
