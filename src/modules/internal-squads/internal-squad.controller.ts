@@ -148,6 +148,7 @@ export class InternalSquadController {
             createInternalSquadDto.includeAwg,
             createInternalSquadDto.includeOlcrtc,
             createInternalSquadDto.includeAnytls,
+            createInternalSquadDto.includeMieru,
         );
 
         const data = errorHandler(result);
@@ -208,6 +209,7 @@ export class InternalSquadController {
             body.includeAwg,
             body.includeOlcrtc,
             body.includeAnytls,
+            body.includeMieru,
         );
 
         const data = errorHandler(result);

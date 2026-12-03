@@ -9,6 +9,7 @@ export class InternalSquadEntity implements InternalSquads {
     public includeAwg: boolean;
     public includeOlcrtc: boolean;
     public includeAnytls: boolean;
+    public includeMieru: boolean;
 
     public createdAt: Date;
     public updatedAt: Date;
