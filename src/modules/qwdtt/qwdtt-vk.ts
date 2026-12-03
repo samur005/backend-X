@@ -3,8 +3,8 @@
  * Combined work is licensed under AGPL-3.0-only.
  *
  * Session cookies are exchanged for an access token, calls.start creates a
- * call whose join link carries the hash, and calls.getCallPreview tells
- * whether a call still runs.
+ * call whose join link carries the hash, and calls.getCallPreview with that
+ * authenticated web token tells whether a call still runs.
  */
 
 import { JOIN_URL_BASE, stripHash } from './qwdtt-links';
@@ -141,7 +141,7 @@ export class QwdttVkClient {
         const callId = parsed.response?.call_id ?? '';
         const joinLink = parsed.response?.join_link ?? '';
         if (!callId || !joinLink) {
-            throw new Error(`calls.start: incomplete answer: ${truncate(body, 200)}`);
+            throw new Error(`calls.start: incomplete answer: ${safeSnippet(body, 200)}`);
         }
         const hash = stripHash(joinLink);
         if (!hash) {
@@ -162,16 +162,21 @@ export class QwdttVkClient {
         );
         const parsed = JSON.parse(body) as { response?: number };
         if (parsed.response !== 1) {
-            throw new Error(`calls.forceFinish: unexpected answer: ${truncate(body, 200)}`);
+            throw new Error(`calls.forceFinish: unexpected answer: ${safeSnippet(body, 200)}`);
         }
     }
 
-    public async callAlive(hash: string): Promise<boolean> {
+    public async callAlive(hash: string, cookiesJson?: string): Promise<boolean> {
         const bare = stripHash(hash);
         if (!bare) {
             throw new Error('empty hash');
         }
-        const token = await this.anonToken();
+        if (!cookiesJson?.trim()) {
+            throw new Error(
+                'VK cookies are not set: hash liveness cannot be checked without an authenticated session',
+            );
+        }
+        const token = await this.webToken(this.cookieHeader(cookiesJson));
         let body: string;
         try {
             body = await this.post(
@@ -187,10 +192,19 @@ export class QwdttVkClient {
                 `calls.getCallPreview: ${error instanceof Error ? error.message : String(error)}`,
             );
         }
-        if (parseApiError(body)) {
-            return false;
+        const apiError = parseApiErrorInfo(body);
+        if (apiError) {
+            if (isDeadCallApiError(apiError.code)) {
+                return false;
+            }
+            throw new VkTransportError(formatApiError(apiError));
         }
-        const parsed = JSON.parse(body) as { response?: { ok_join_link?: string } };
+        let parsed: { response?: { ok_join_link?: string } };
+        try {
+            parsed = JSON.parse(body) as { response?: { ok_join_link?: string } };
+        } catch {
+            throw new VkTransportError('calls.getCallPreview: invalid JSON');
+        }
         return Boolean(parsed.response?.ok_join_link);
     }
 
@@ -215,28 +229,7 @@ export class QwdttVkClient {
         const parsed = JSON.parse(body) as { data?: { access_token?: string } };
         const token = parsed.data?.access_token ?? '';
         if (!token) {
-            throw new Error(`VK returned no token (cookies expired?): ${truncate(body, 200)}`);
-        }
-        return token;
-    }
-
-    private async anonToken(): Promise<string> {
-        let body: string;
-        try {
-            body = await this.post(
-                `https://login.${VK_WEB_HOST}/?act=get_anonym_token`,
-                new URLSearchParams({ client_id: VK_APP_ID }),
-                {},
-            );
-        } catch (error) {
-            throw new VkTransportError(
-                `get_anonym_token: ${error instanceof Error ? error.message : String(error)}`,
-            );
-        }
-        const parsed = JSON.parse(body) as { data?: { access_token?: string } };
-        const token = parsed.data?.access_token ?? '';
-        if (!token) {
-            throw new Error('VK returned no anonymous token');
+            throw new Error(`VK returned no token (cookies expired?): ${safeSnippet(body, 200)}`);
         }
         return token;
     }
@@ -265,27 +258,60 @@ export class QwdttVkClient {
         const parsed = JSON.parse(body) as { response?: Array<{ id?: number }> };
         const id = parsed.response?.[0]?.id;
         if (!id) {
-            throw new Error(`users.get: empty id: ${truncate(body, 200)}`);
+            throw new Error(`users.get: empty id: ${safeSnippet(body, 200)}`);
         }
         return String(id);
     }
 }
 
-function parseApiError(body: string): string | null {
+/** VK "Not found": the join link is not a live call. */
+const DEAD_CALL_ERROR_CODES = new Set([104]);
+
+interface IApiError {
+    code: number;
+    message: string;
+}
+
+function parseApiErrorInfo(body: string): IApiError | null {
     try {
         const parsed = JSON.parse(body) as { error?: { error_code?: number; error_msg?: string } };
         if (!parsed.error?.error_code) {
             return null;
         }
-        return `VK API ${parsed.error.error_code}: ${parsed.error.error_msg ?? ''}`.trim();
+        return { code: parsed.error.error_code, message: parsed.error.error_msg ?? '' };
     } catch {
         return null;
     }
 }
 
+function formatApiError(error: IApiError): string {
+    return redactSecrets(`VK API ${error.code}: ${error.message}`.trim());
+}
+
+function isDeadCallApiError(code: number): boolean {
+    return DEAD_CALL_ERROR_CODES.has(code);
+}
+
+function parseApiError(body: string): string | null {
+    const parsed = parseApiErrorInfo(body);
+    return parsed ? formatApiError(parsed) : null;
+}
+
+function redactSecrets(value: string): string {
+    return value
+        .replace(/vk1\.[A-Za-z0-9._-]+/g, '[redacted]')
+        .replace(/Bearer\s+\S+/gi, 'Bearer [redacted]')
+        .replace(/("access_token"\s*:\s*")[^"]*/gi, '$1[redacted]')
+        .replace(/(remixsid=)[^;\s"]+/gi, '$1[redacted]');
+}
+
 function truncate(value: string, max: number): string {
     const s = value.trim();
     return s.length > max ? `${s.slice(0, max)}...` : s;
+}
+
+function safeSnippet(value: string, max: number): string {
+    return redactSecrets(truncate(value, max));
 }
 
 export { parseApiError };

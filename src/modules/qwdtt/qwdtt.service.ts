@@ -165,7 +165,7 @@ export class QwdttService {
         const out = [];
         for (const hash of hashes) {
             try {
-                const alive = await this.vk.callAlive(hash);
+                const alive = await this.vk.callAlive(hash, settings.vkCookies);
                 out.push({ hash, alive, generated: ours.has(hash) });
             } catch (error) {
                 out.push({
@@ -439,7 +439,7 @@ export class QwdttService {
             for (const hash of list) {
                 let alive: boolean;
                 try {
-                    alive = await this.vk.callAlive(hash);
+                    alive = await this.vk.callAlive(hash, settings.vkCookies);
                 } catch (error) {
                     if (!(error instanceof VkTransportError)) {
                         this.logger.warn(`qwdtt: hash check ${hash}: ${error}`);
