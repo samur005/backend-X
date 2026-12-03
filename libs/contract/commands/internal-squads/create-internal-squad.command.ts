@@ -30,6 +30,7 @@ export namespace CreateInternalSquadCommand {
         includeOlcrtc: z.boolean().optional(),
         includeAnytls: z.boolean().optional(),
         includeMieru: z.boolean().optional(),
+        includeNaive: z.boolean().optional(),
     });
 
     export const ResponseSchema = z.object({
