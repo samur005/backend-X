@@ -192,7 +192,22 @@ export interface IAnytlsInstanceInput {
     endpoint?: string;
 }
 
-export function validateAnytlsInstance(input: IAnytlsInstanceInput): string | null {
+/**
+ * Certificate material already stored for the instance, or the panel-wide
+ * default PEM. Lets an admin pick cert_source=pem (or keep files) without
+ * pasting the same PEM again; the node payload uses the same fallback.
+ */
+export interface IAnytlsStoredCertificate {
+    certificatePem?: string;
+    keyPem?: string;
+    certificatePath?: string;
+    keyPath?: string;
+}
+
+export function validateAnytlsInstance(
+    input: IAnytlsInstanceInput,
+    stored: IAnytlsStoredCertificate = {},
+): string | null {
     if (input.listen !== undefined) {
         const listenError = validateListen(input.listen);
         if (listenError) {
@@ -206,7 +221,16 @@ export function validateAnytlsInstance(input: IAnytlsInstanceInput): string | nu
         }
     }
     if (input.certSource) {
-        const certError = validateCertSource(input.certSource, input);
+        const certError = validateCertSource(input.certSource, {
+            certificatePem: input.certificatePem?.trim()
+                ? input.certificatePem
+                : stored.certificatePem,
+            keyPem: input.keyPem?.trim() ? input.keyPem : stored.keyPem,
+            certificatePath: input.certificatePath?.trim()
+                ? input.certificatePath
+                : stored.certificatePath,
+            keyPath: input.keyPath?.trim() ? input.keyPath : stored.keyPath,
+        });
         if (certError) {
             return certError;
         }

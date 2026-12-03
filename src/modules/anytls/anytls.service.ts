@@ -105,12 +105,19 @@ export class AnytlsService {
             if (!node) {
                 return fail(ERRORS.ANYTLS_NODE_NOT_FOUND);
             }
-            const invalid = validateAnytlsInstance(body);
+            const settings = await this.repository.getOrCreateSettings();
+            const existing = await this.repository.findInstanceByNodeUuid(body.nodeUuid);
+            // A stored instance PEM or the global default PEM satisfies cert_source=pem,
+            // the same fallback the node payload uses.
+            const invalid = validateAnytlsInstance(body, {
+                certificatePem: existing?.certificatePem || settings.defaultCertificatePem,
+                keyPem: existing?.keyPem || settings.defaultKeyPem,
+                certificatePath: existing?.certificatePath,
+                keyPath: existing?.keyPath,
+            });
             if (invalid) {
                 return fail(ERRORS.ANYTLS_INVALID_CONFIG.withMessage(invalid));
             }
-            const settings = await this.repository.getOrCreateSettings();
-            const existing = await this.repository.findInstanceByNodeUuid(body.nodeUuid);
             const certSource = resolveCertSource({
                 certSource: body.certSource ?? existing?.certSource,
                 certificatePem: body.certificatePem ?? existing?.certificatePem,
