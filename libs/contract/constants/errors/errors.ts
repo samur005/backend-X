@@ -238,7 +238,7 @@ export const ERRORS = {
     },
     HOST_SIDECAR_TYPE_CONFLICT: {
         code: 'A044C',
-        message: 'A host can be only one of qWDTT, AWG, olcRTC, AnyTLS, mieru or naive',
+        message: 'A host can be only one of qWDTT, AWG, olcRTC, AnyTLS, mieru, naive or TrustTunnel',
         httpCode: 400,
     },
     OLCRTC_HOST_NODE_REQUIRED: {
@@ -274,6 +274,16 @@ export const ERRORS = {
     NAIVE_HOST_PRIVATE_PEER: {
         code: 'A044J',
         message: 'A naive host must use a public peer address, not a private or local address',
+        httpCode: 400,
+    },
+    TRUSTTUNNEL_HOST_NODE_REQUIRED: {
+        code: 'A044K',
+        message: 'A TrustTunnel host must be bound to exactly one node',
+        httpCode: 400,
+    },
+    TRUSTTUNNEL_HOST_PRIVATE_PEER: {
+        code: 'A044L',
+        message: 'A TrustTunnel host must use a public peer address, not a private or local address',
         httpCode: 400,
     },
     HOST_REMARK_ALREADY_EXISTS: {
@@ -1612,6 +1622,51 @@ export const ERRORS = {
     NAIVE_INSTANCE_ALREADY_EXISTS: {
         code: 'A304',
         message: 'This node already has a naive listener',
+        httpCode: 409,
+    },
+    TRUSTTUNNEL_NOT_CONFIGURED: {
+        code: 'A305',
+        message: 'TrustTunnel is not configured',
+        httpCode: 400,
+    },
+    GET_TRUSTTUNNEL_ERROR: {
+        code: 'A306',
+        message: 'Get TrustTunnel error',
+        httpCode: 500,
+    },
+    UPDATE_TRUSTTUNNEL_ERROR: {
+        code: 'A307',
+        message: 'Update TrustTunnel error',
+        httpCode: 500,
+    },
+    TRUSTTUNNEL_USER_NOT_FOUND: {
+        code: 'A308',
+        message: 'TrustTunnel user not found',
+        httpCode: 404,
+    },
+    TRUSTTUNNEL_NODE_NOT_FOUND: {
+        code: 'A309',
+        message: 'Node for the TrustTunnel listener not found',
+        httpCode: 404,
+    },
+    TRUSTTUNNEL_INSTANCE_NOT_FOUND: {
+        code: 'A310',
+        message: 'TrustTunnel listener not found on this node',
+        httpCode: 404,
+    },
+    TRUSTTUNNEL_INVALID_CONFIG: {
+        code: 'A311',
+        message: 'Invalid TrustTunnel configuration',
+        httpCode: 400,
+        withMessage: (message: string) => ({
+            code: 'A303',
+            message: `Invalid TrustTunnel configuration: ${message}`,
+            httpCode: 400,
+        }),
+    },
+    TRUSTTUNNEL_INSTANCE_ALREADY_EXISTS: {
+        code: 'A312',
+        message: 'This node already has a TrustTunnel listener',
         httpCode: 409,
     },
 } as const;

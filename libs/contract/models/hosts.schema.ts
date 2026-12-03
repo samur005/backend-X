@@ -32,6 +32,7 @@ export const HostsSchema = z.object({
     isAnytls: z.boolean().default(false),
     isMieru: z.boolean().default(false),
     isNaive: z.boolean().default(false),
+    isTrustTunnel: z.boolean().default(false),
 
     serverDescription: z.string().max(30).nullable(),
     tags: z.array(z.string()).default([]),
