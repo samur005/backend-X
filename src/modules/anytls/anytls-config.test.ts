@@ -61,6 +61,31 @@ describe('anytls settings validation', () => {
         ).toBeNull();
     });
 
+    test('cert_source=pem accepts a stored instance PEM or the global default', () => {
+        expect(validateAnytlsInstance({ certSource: 'pem' })).toMatch(/certificate PEM/);
+        expect(
+            validateAnytlsInstance(
+                { certSource: 'pem' },
+                { certificatePem: 'DEFAULT-CERT', keyPem: 'DEFAULT-KEY' },
+            ),
+        ).toBeNull();
+        expect(
+            validateAnytlsInstance(
+                { certSource: 'pem', certificatePem: 'NEW-CERT' },
+                { certificatePem: 'OLD-CERT', keyPem: 'OLD-KEY' },
+            ),
+        ).toBeNull();
+        expect(
+            validateAnytlsInstance({ certSource: 'files' }, { certificatePath: '/c.pem' }),
+        ).toMatch(/key path/);
+        expect(
+            validateAnytlsInstance(
+                { certSource: 'files' },
+                { certificatePath: '/c.pem', keyPath: '/k.pem' },
+            ),
+        ).toBeNull();
+    });
+
     test('resolves cert source from what was actually provided', () => {
         expect(resolveCertSource({})).toBe('self-signed');
         expect(
