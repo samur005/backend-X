@@ -36,6 +36,7 @@ export namespace CreateHostCommand {
             isAnytls: z.optional(z.boolean().default(false)),
             isMieru: z.optional(z.boolean().default(false)),
             isNaive: z.optional(z.boolean().default(false)),
+            isTrustTunnel: z.optional(z.boolean().default(false)),
             remark: z.string().min(1).max(100),
 
             address: z.string(),
@@ -94,13 +95,17 @@ export namespace CreateHostCommand {
                 value.isAnytls,
                 value.isMieru,
                 value.isNaive,
+                value.isTrustTunnel,
             ].filter(Boolean).length;
             if (sidecarKinds > 1) {
                 ctx.addIssue({
                     code: 'custom',
-                    message: 'A host can be only one of qWDTT, AWG, olcRTC, AnyTLS, mieru or naive',
+                    message:
+                        'A host can be only one of qWDTT, AWG, olcRTC, AnyTLS, mieru, naive or TrustTunnel',
                     path: [
-                        value.isNaive
+                        value.isTrustTunnel
+                            ? 'isTrustTunnel'
+                            : value.isNaive
                             ? 'isNaive'
                             : value.isMieru
                               ? 'isMieru'
@@ -119,12 +124,15 @@ export namespace CreateHostCommand {
                 value.isOlcrtc ||
                 value.isAnytls ||
                 value.isMieru ||
-                value.isNaive
+                value.isNaive ||
+                value.isTrustTunnel
             ) {
                 if (!value.nodes || value.nodes.length !== 1) {
                     ctx.addIssue({
                         code: 'custom',
-                        message: value.isNaive
+                        message: value.isTrustTunnel
+                            ? 'A TrustTunnel host must be bound to exactly one node'
+                            : value.isNaive
                             ? 'A naive host must be bound to exactly one node'
                             : value.isMieru
                               ? 'A mieru host must be bound to exactly one node'
