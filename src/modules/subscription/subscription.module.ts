@@ -9,6 +9,7 @@ import { AnytlsModule } from '@modules/anytls/anytls.module';
 import { AwgModule } from '@modules/awg/awg.module';
 import { MieruModule } from '@modules/mieru/mieru.module';
 import { NaiveModule } from '@modules/naive/naive.module';
+import { TrustTunnelModule } from '@modules/trusttunnel/trusttunnel.module';
 import { OlcrtcModule } from '@modules/olcrtc/olcrtc.module';
 import { QwdttModule } from '@modules/qwdtt/qwdtt.module';
 import { ResponseRulesMiddleware } from '@modules/subscription-response-rules/middleware/response-rules.middleware';
@@ -29,6 +30,7 @@ import { SubscriptionService } from './subscription.service';
         AnytlsModule,
         MieruModule,
         NaiveModule,
+        TrustTunnelModule,
     ],
     controllers: [SubscriptionController, SubscriptionsController],
     providers: [SubscriptionService],
@@ -78,6 +80,10 @@ export class SubscriptionModule implements NestModule {
                 },
                 {
                     path: `${SUBSCRIPTION_CONTROLLER}${SUBSCRIPTION_ROUTES.GET}/:shortUuid/naive`,
+                    method: RequestMethod.GET,
+                },
+                {
+                    path: `${SUBSCRIPTION_CONTROLLER}${SUBSCRIPTION_ROUTES.GET}/:shortUuid/trusttunnel`,
                     method: RequestMethod.GET,
                 },
             )

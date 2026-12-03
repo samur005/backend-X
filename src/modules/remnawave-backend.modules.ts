@@ -19,6 +19,7 @@ import { KeygenModule } from './keygen/keygen.module';
 import { MetadataModule } from './metadata/metadata.module';
 import { MieruModule } from './mieru/mieru.module';
 import { NaiveModule } from './naive/naive.module';
+import { TrustTunnelModule } from './trusttunnel/trusttunnel.module';
 import { NodeIntegrationModule } from './node-integrations';
 import { NodePluginModule } from './node-plugins';
 import { NodeSshModule } from './node-ssh/node-ssh.module';
@@ -47,6 +48,7 @@ import { UsersModule } from './users/users.module';
         AnytlsModule,
         MieruModule,
         NaiveModule,
+        TrustTunnelModule,
         ConditionalModule.registerWhen(AdminModule, () => isRestApi()),
         ConditionalModule.registerWhen(AuthModule, () => isRestApi()),
         ConditionalModule.registerWhen(SubscriptionPageConfigModule, () => isRestApi()),

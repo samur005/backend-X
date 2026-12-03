@@ -31,6 +31,8 @@ import { attachMieruToRenderedSubscription } from '@modules/mieru/mieru-links';
 import { GetMieruUserLinkQuery } from '@modules/mieru/queries';
 import { attachNaiveToRenderedSubscription } from '@modules/naive/naive-links';
 import { GetNaiveUserLinkQuery } from '@modules/naive/queries';
+import { attachTrustTunnelToRenderedSubscription } from '@modules/trusttunnel/trusttunnel-links';
+import { GetTrustTunnelUserLinkQuery } from '@modules/trusttunnel/queries';
 import { attachOlcrtcToRenderedSubscription } from '@modules/olcrtc/olcrtc-links';
 import { GetOlcrtcUserLinksQuery } from '@modules/olcrtc/queries';
 import { GetQwdttUserLinkQuery } from '@modules/qwdtt/queries';
@@ -369,6 +371,19 @@ export class SubscriptionService {
                     srrContext.matchedResponseType,
                     subscription.subscription,
                     naiveLinks,
+                );
+            }
+            const trusttunnelLinks = await this.queryBus
+                .execute(new GetTrustTunnelUserLinkQuery(user.response.id))
+                .catch((error: unknown) => {
+                    this.logger.warn(`trusttunnel links: ${error}`);
+                    return [] as string[];
+                });
+            if (trusttunnelLinks.length > 0) {
+                subscription.subscription = attachTrustTunnelToRenderedSubscription(
+                    srrContext.matchedResponseType,
+                    subscription.subscription,
+                    trusttunnelLinks,
                 );
             }
 

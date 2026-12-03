@@ -19,6 +19,7 @@ import { AnytlsService } from '@modules/anytls/anytls.service';
 import { AwgService } from '@modules/awg/awg.service';
 import { MieruService } from '@modules/mieru/mieru.service';
 import { NaiveService } from '@modules/naive/naive.service';
+import { TrustTunnelService } from '@modules/trusttunnel/trusttunnel.service';
 import { OlcrtcService } from '@modules/olcrtc/olcrtc.service';
 import { QwdttService } from '@modules/qwdtt/qwdtt.service';
 import type { ISRRContext } from '@modules/subscription-response-rules/interfaces';
@@ -50,6 +51,7 @@ export class SubscriptionController {
         private readonly anytlsService: AnytlsService,
         private readonly mieruService: MieruService,
         private readonly naiveService: NaiveService,
+        private readonly trusttunnelService: TrustTunnelService,
     ) {}
 
     private async finalizeSubscriptionResponse(
@@ -191,6 +193,18 @@ export class SubscriptionController {
         const document = await this.naiveService.getPublicDocument(param.shortUuid);
         if (!document) {
             return response.status(404).send('naive subscription not found');
+        }
+        return response.status(200).type('application/json').send(document);
+    }
+
+    @Get([SUBSCRIPTION_ROUTES.GET + '/:shortUuid/trusttunnel'])
+    async getTrustTunnelSubscription(
+        @Param() param: GetSubscriptionByShortUuidParamDto,
+        @Res() response: Response,
+    ): Promise<Response> {
+        const document = await this.trusttunnelService.getPublicDocument(param.shortUuid);
+        if (!document) {
+            return response.status(404).send('trusttunnel subscription not found');
         }
         return response.status(200).type('application/json').send(document);
     }
