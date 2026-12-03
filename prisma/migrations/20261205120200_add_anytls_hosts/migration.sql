@@ -1,0 +1,1 @@
+ALTER TABLE "hosts" ADD COLUMN "is_anytls" BOOLEAN NOT NULL DEFAULT false;

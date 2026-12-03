@@ -38,6 +38,7 @@ export class InternalSquadRepository implements ICrud<InternalSquadEntity> {
         includeQwdtt = false,
         includeAwg = false,
         includeOlcrtc = false,
+        includeAnytls = false,
     ): Promise<InternalSquadEntity> {
         const result = await this.prisma.tx.internalSquads.create({
             data: {
@@ -45,6 +46,7 @@ export class InternalSquadRepository implements ICrud<InternalSquadEntity> {
                 includeQwdtt,
                 includeAwg,
                 includeOlcrtc,
+                includeAnytls,
                 internalSquadInbounds: {
                     create: inbounds.map((inbound) => ({ inboundUuid: inbound })),
                 },
@@ -117,6 +119,7 @@ export class InternalSquadRepository implements ICrud<InternalSquadEntity> {
                 'internalSquads.includeQwdtt',
                 'internalSquads.includeAwg',
                 'internalSquads.includeOlcrtc',
+                'internalSquads.includeAnytls',
                 'internalSquads.createdAt',
                 'internalSquads.updatedAt',
 
@@ -194,6 +197,7 @@ export class InternalSquadRepository implements ICrud<InternalSquadEntity> {
                 'internalSquads.includeQwdtt',
                 'internalSquads.includeAwg',
                 'internalSquads.includeOlcrtc',
+                'internalSquads.includeAnytls',
                 'internalSquads.createdAt',
                 'internalSquads.updatedAt',
 

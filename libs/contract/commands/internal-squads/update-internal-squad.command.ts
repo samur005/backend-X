@@ -30,6 +30,7 @@ export namespace UpdateInternalSquadCommand {
         includeQwdtt: z.boolean().optional(),
         includeAwg: z.boolean().optional(),
         includeOlcrtc: z.boolean().optional(),
+        includeAnytls: z.boolean().optional(),
     });
 
     export const ResponseSchema = z.object({

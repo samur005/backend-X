@@ -238,12 +238,22 @@ export const ERRORS = {
     },
     HOST_SIDECAR_TYPE_CONFLICT: {
         code: 'A044C',
-        message: 'A host can be only one of qWDTT, AWG or olcRTC',
+        message: 'A host can be only one of qWDTT, AWG, olcRTC or AnyTLS',
         httpCode: 400,
     },
     OLCRTC_HOST_NODE_REQUIRED: {
         code: 'A044D',
         message: 'An olcRTC host must be bound to exactly one node',
+        httpCode: 400,
+    },
+    ANYTLS_HOST_NODE_REQUIRED: {
+        code: 'A044E',
+        message: 'An AnyTLS host must be bound to exactly one node',
+        httpCode: 400,
+    },
+    ANYTLS_HOST_PRIVATE_PEER: {
+        code: 'A044F',
+        message: 'An AnyTLS host must use a public peer address, not a private or local address',
         httpCode: 400,
     },
     HOST_REMARK_ALREADY_EXISTS: {

@@ -81,6 +81,7 @@ model Users {
   qwdttNodeTraffic               QwdttUserNodeTraffic[]
   olcrtcPeer                     OlcrtcPeers?
   olcrtcNodeTraffic              OlcrtcUserNodeTraffic[]
+  anytlsAccess                   AnyTlsUsers?
 
   externalSquad ExternalSquads? @relation(fields: [externalSquadUuid], references: [uuid], onDelete: SetNull)
 
@@ -224,6 +225,7 @@ model Nodes {
   qwdttUserTraffic QwdttUserNodeTraffic[]
   olcrtcServer     OlcrtcServers?
   olcrtcTraffic    OlcrtcUserNodeTraffic[]
+  anytlsInstance   AnyTlsInstances?
 
   @@index([id])
   @@map("nodes")
@@ -323,6 +325,9 @@ model Hosts {
   // olcRTC is not an Xray inbound either: the host is the subscription face of
   // the olcrtc server on its one bound node. Per-user keys live on olcrtc_peers.
   isOlcrtc Boolean @default(false) @map("is_olcrtc")
+  // AnyTLS is a sing-box inbound on the shared node-X sidecar, not an Xray
+  // inbound. Same subscription-face pattern as isQwdtt / isAwg / isOlcrtc.
+  isAnytls Boolean @default(false) @map("is_anytls")
 
   configProfileInbounds ConfigProfileInbounds? @relation(fields: [configProfileInboundUuid], references: [uuid], onDelete: SetNull)
   configProfiles        ConfigProfiles?        @relation(fields: [configProfileUuid], references: [uuid], onDelete: SetNull)
@@ -407,6 +412,7 @@ model InternalSquads {
   includeQwdtt Boolean  @default(false) @map("include_qwdtt")
   includeAwg   Boolean  @default(false) @map("include_awg")
   includeOlcrtc Boolean @default(false) @map("include_olcrtc")
+  includeAnytls Boolean @default(false) @map("include_anytls")
 
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
@@ -963,4 +969,87 @@ model OlcrtcUserNodeTraffic {
 
   @@id([userId, nodeId])
   @@map("olcrtc_user_node_traffic")
+}
+
+/// AnyTLS (sing-box inbound) global settings, one row.
+/// Combined Remnawave X work is AGPL-3.0-only. Field meanings follow
+/// samur005/3s-ui anytls inbound (GPL-3.0) and sing-box AnyTLSInboundOptions.
+/// mieru and naive will reuse the same sing-box sidecar later; they get
+/// their own tables when added, not a second process.
+model AnyTlsSettings {
+  id Int @id @default(1)
+
+  enabled Boolean @default(false)
+  remark  String  @default("AnyTLS")
+
+  defaultListenPort Int @default(56010) @map("default_listen_port")
+  // Newline-joined padding_scheme, same default as sing-box / 3s-ui.
+  paddingScheme String @map("padding_scheme")
+
+  defaultSni      String  @default("") @map("default_sni")
+  defaultAlpn     String  @default("h2,http/1.1") @map("default_alpn")
+  // When true, subscription links include insecure=1 (needed for self-signed).
+  defaultInsecure Boolean @default(false) @map("default_insecure")
+
+  // Optional panel-wide default certificate (PEM). Instances can override.
+  defaultCertificatePem String @default("") @map("default_certificate_pem")
+  defaultKeyPem         String @default("") @map("default_key_pem")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+
+  @@map("anytls_settings")
+}
+
+/// One AnyTLS inbound per node, served by the shared sing-box sidecar.
+model AnyTlsInstances {
+  uuid String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+
+  nodeUuid String @unique @map("node_uuid") @db.Uuid
+
+  listen     String @default("0.0.0.0")
+  listenPort Int    @default(56010) @map("listen_port")
+
+  sni      String  @default("")
+  alpn     String  @default("h2,http/1.1")
+  insecure Boolean @default(false)
+
+  // Cert source: 'pem' | 'files' | 'self-signed'
+  certSource       String @default("self-signed") @map("cert_source")
+  certificatePem   String @default("") @map("certificate_pem")
+  keyPem           String @default("") @map("key_pem")
+  certificatePath  String @default("") @map("certificate_path")
+  keyPath          String @default("") @map("key_path")
+
+  // Empty = use the global padding_scheme.
+  paddingScheme String @default("") @map("padding_scheme")
+
+  // Public address override for links. Empty = host address, then node address.
+  endpoint String @default("")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+
+  node Nodes @relation(fields: [nodeUuid], references: [uuid], onDelete: Cascade)
+
+  @@map("anytls_instances")
+}
+
+/// Per-user AnyTLS password. One password works on every node's inbound
+/// (users-on-one-inbound, like qWDTT, unlike AWG peers).
+model AnyTlsUsers {
+  userId BigInt @id @map("user_id")
+
+  enabled         Boolean @default(true)
+  grantedManually Boolean @default(true) @map("granted_manually")
+  // sing-box AnyTLSUser.Name; defaults to the panel username.
+  name     String @unique
+  password String
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+
+  user Users @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("anytls_users")
 }

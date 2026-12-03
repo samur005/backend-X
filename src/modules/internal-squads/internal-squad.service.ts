@@ -92,6 +92,7 @@ export class InternalSquadService {
         includeQwdtt = false,
         includeAwg = false,
         includeOlcrtc = false,
+        includeAnytls = false,
     ): Promise<TResult<GetInternalSquadByUuidResponseModel>> {
         try {
             if (name === 'Default-Squad') {
@@ -104,6 +105,7 @@ export class InternalSquadService {
                 includeQwdtt,
                 includeAwg,
                 includeOlcrtc,
+                includeAnytls,
             );
 
             await this.syncQwdttSquadAccess();
@@ -134,6 +136,7 @@ export class InternalSquadService {
         includeQwdtt?: boolean,
         includeAwg?: boolean,
         includeOlcrtc?: boolean,
+        includeAnytls?: boolean,
     ): Promise<TResult<GetInternalSquadByUuidResponseModel>> {
         try {
             const internalSquad = await this.internalSquadRepository.findByUUID(uuid);
@@ -147,7 +150,8 @@ export class InternalSquadService {
                 inbounds === undefined &&
                 includeQwdtt === undefined &&
                 includeAwg === undefined &&
-                includeOlcrtc === undefined
+                includeOlcrtc === undefined &&
+                includeAnytls === undefined
             ) {
                 return fail(ERRORS.NAME_OR_INBOUNDS_REQUIRED);
             }
@@ -156,7 +160,8 @@ export class InternalSquadService {
                 name ||
                 includeQwdtt !== undefined ||
                 includeAwg !== undefined ||
-                includeOlcrtc !== undefined
+                includeOlcrtc !== undefined ||
+                includeAnytls !== undefined
             ) {
                 await this.internalSquadRepository.update({
                     uuid,
@@ -164,6 +169,7 @@ export class InternalSquadService {
                     ...(includeQwdtt !== undefined ? { includeQwdtt } : {}),
                     ...(includeAwg !== undefined ? { includeAwg } : {}),
                     ...(includeOlcrtc !== undefined ? { includeOlcrtc } : {}),
+                    ...(includeAnytls !== undefined ? { includeAnytls } : {}),
                 });
             }
 
