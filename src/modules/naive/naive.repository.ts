@@ -114,7 +114,7 @@ export class NaiveRepository {
                 sni: data.sni ?? '',
                 alpn: data.alpn ?? '',
                 insecure: data.insecure ?? false,
-                certSource: data.certSource ?? 'self-signed',
+                certSource: data.certSource ?? 'auto',
                 certificatePem: data.certificatePem ?? '',
                 keyPem: data.keyPem ?? '',
                 certificatePath: data.certificatePath ?? '',

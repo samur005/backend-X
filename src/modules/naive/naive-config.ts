@@ -13,7 +13,13 @@ import {
     type TNaiveNetwork,
 } from '@common/axios/singbox-node.contract';
 
-export const NAIVE_CERT_SOURCE_VALUES = ['pem', 'files', 'self-signed'] as const;
+/**
+ * 'auto' = node-X looks for an existing certificate on the node (certbot,
+ * acme.sh, Caddy, ...) for the SNI / public host names; no self-signed
+ * fallback. It is the default for new listeners: naive clients validate the
+ * certificate, so a self-signed one only works with insecure clients.
+ */
+export const NAIVE_CERT_SOURCE_VALUES = ['auto', 'pem', 'files', 'self-signed'] as const;
 export type TNaiveCertSource = (typeof NAIVE_CERT_SOURCE_VALUES)[number];
 
 export const NAIVE_QUIC_CONGESTION_VALUES = ['bbr', 'cubic', 'reno'] as const;
@@ -193,7 +199,28 @@ export function resolveCertSource(options: {
     if (options.certificatePath?.trim() && options.keyPath?.trim()) {
         return 'files';
     }
-    return 'self-signed';
+    return 'auto';
+}
+
+/**
+ * Host names node-X may match a discovered certificate against: domains only
+ * (no IP literals, no ports), lower-case, de-duplicated, in the given order.
+ */
+export function naiveAutoDomains(candidates: (string | null | undefined)[]): string[] {
+    const out: string[] = [];
+    for (const candidate of candidates) {
+        const host = (candidate ?? '').trim().toLowerCase().replace(/\.$/, '');
+        if (!host || host.includes(':') || host.includes('/') || /^\d+(\.\d+){3}$/.test(host)) {
+            continue;
+        }
+        if (!/^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/.test(host)) {
+            continue;
+        }
+        if (!out.includes(host)) {
+            out.push(host);
+        }
+    }
+    return out;
 }
 
 export interface INaiveSettingsInput {

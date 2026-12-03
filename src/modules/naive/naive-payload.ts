@@ -12,6 +12,7 @@ import type {
 import {
     DEFAULT_NAIVE_LISTEN,
     DEFAULT_SELF_SIGNED_SNI,
+    naiveAutoDomains,
     parseAlpn,
     resolveCertSource,
     resolveNaiveNetwork,
@@ -56,11 +57,18 @@ export function buildNaiveSection(options: {
     settings: INaivePayloadSettings;
     instance: INaivePayloadInstance | null;
     users: INaivePayloadUser[];
+    /** cert_source=auto: public host names of this node (hosts, endpoint, node address). */
+    autoDomains?: string[];
 }): INodeSingboxNaiveInbound | null {
     if (!options.settings.enabled || !options.instance) {
         return null;
     }
-    const inbound = buildNaiveInbound(options.settings, options.instance, options.users);
+    const inbound = buildNaiveInbound(
+        options.settings,
+        options.instance,
+        options.users,
+        options.autoDomains,
+    );
     // sing-box (and node-X) refuse a naive inbound without users, and one bad
     // section would also stop AnyTLS on the same node: no users, no inbound.
     return inbound.users.length > 0 ? inbound : null;
@@ -70,6 +78,7 @@ export function buildNaiveInbound(
     settings: INaivePayloadSettings,
     instance: INaivePayloadInstance,
     users: INaivePayloadUser[],
+    autoDomains: string[] = [],
 ): INodeSingboxNaiveInbound {
     const alpn = parseAlpn(instance.alpn.trim() || settings.defaultAlpn);
     const sni = instance.sni.trim() || settings.defaultSni.trim();
@@ -121,6 +130,14 @@ export function buildNaiveInbound(
     } else if (source === 'pem') {
         inbound.tls.certificate = instance.certificatePem || settings.defaultCertificatePem;
         inbound.tls.key = instance.keyPem || settings.defaultKeyPem;
+    } else if (source === 'auto') {
+        inbound.tls.auto = true;
+        const domains = naiveAutoDomains([sni, ...autoDomains]).filter(
+            (domain) => domain !== inbound.tls.serverName,
+        );
+        if (domains.length > 0) {
+            inbound.tls.autoDomains = domains;
+        }
     }
     // self-signed: no PEM or paths; the node supervisor generates a cert.
     return inbound;
