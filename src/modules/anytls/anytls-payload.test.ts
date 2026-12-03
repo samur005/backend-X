@@ -1,4 +1,5 @@
-import { describe, expect, test } from 'bun:test';
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
 
 import { buildSingboxSyncRequest } from './anytls-payload';
 
@@ -27,7 +28,7 @@ const instance = {
 };
 
 describe('sing-box node payload', () => {
-    test('emits integrations.singbox anytls users and TLS, disabled when settings are off', () => {
+    it('emits integrations.singbox anytls users and TLS, disabled when settings are off', () => {
         const enabled = buildSingboxSyncRequest({
             settings,
             instance,
@@ -36,30 +37,26 @@ describe('sing-box node payload', () => {
                 { name: 'bob', password: 'hidden', enabled: false },
             ],
         });
-        expect(enabled.enabled).toBe(true);
-        expect(enabled.anytls).toMatchObject({
-            listen: '0.0.0.0',
-            listenPort: 56010,
-            users: [{ name: 'alice', password: 'secret' }],
-        });
-        expect(enabled.anytls?.paddingScheme?.[0]).toBe('stop=8');
-        expect(enabled.anytls?.tls).toMatchObject({
-            enabled: true,
-            serverName: 'vpn.example.com',
-            alpn: ['h2', 'http/1.1'],
-        });
-        expect(enabled.anytls?.tls.certificate).toBeUndefined();
-        expect(enabled.anytls?.tls.key).toBeUndefined();
+        assert.equal(enabled.enabled, true);
+        assert.equal(enabled.anytls?.listen, '0.0.0.0');
+        assert.equal(enabled.anytls?.listenPort, 56010);
+        assert.deepEqual(enabled.anytls?.users, [{ name: 'alice', password: 'secret' }]);
+        assert.equal(enabled.anytls?.paddingScheme?.[0], 'stop=8');
+        assert.equal(enabled.anytls?.tls.enabled, true);
+        assert.equal(enabled.anytls?.tls.serverName, 'vpn.example.com');
+        assert.deepEqual(enabled.anytls?.tls.alpn, ['h2', 'http/1.1']);
+        assert.equal(enabled.anytls?.tls.certificate, undefined);
+        assert.equal(enabled.anytls?.tls.key, undefined);
 
         const off = buildSingboxSyncRequest({
             settings: { ...settings, enabled: false },
             instance,
             users: [{ name: 'alice', password: 'secret' }],
         });
-        expect(off).toEqual({ enabled: false, anytls: null });
+        assert.deepEqual(off, { enabled: false, anytls: null });
     });
 
-    test('prefers instance PEM and files over the global default', () => {
+    it('prefers instance PEM and files over the global default', () => {
         const pem = buildSingboxSyncRequest({
             settings: {
                 ...settings,
@@ -74,8 +71,8 @@ describe('sing-box node payload', () => {
             },
             users: [],
         });
-        expect(pem.anytls?.tls.certificate).toBe('NODE_CERT');
-        expect(pem.anytls?.tls.key).toBe('NODE_KEY');
+        assert.equal(pem.anytls?.tls.certificate, 'NODE_CERT');
+        assert.equal(pem.anytls?.tls.key, 'NODE_KEY');
 
         const files = buildSingboxSyncRequest({
             settings,
@@ -87,8 +84,8 @@ describe('sing-box node payload', () => {
             },
             users: [],
         });
-        expect(files.anytls?.tls.certificatePath).toBe('/etc/ssl/cert.pem');
-        expect(files.anytls?.tls.keyPath).toBe('/etc/ssl/key.pem');
-        expect(files.anytls?.tls.certificate).toBeUndefined();
+        assert.equal(files.anytls?.tls.certificatePath, '/etc/ssl/cert.pem');
+        assert.equal(files.anytls?.tls.keyPath, '/etc/ssl/key.pem');
+        assert.equal(files.anytls?.tls.certificate, undefined);
     });
 });
