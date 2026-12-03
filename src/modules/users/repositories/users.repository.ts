@@ -1332,6 +1332,7 @@ export class UsersRepository {
                     'internalSquads.includeOlcrtc',
                     'internalSquads.includeAnytls',
                     'internalSquads.includeMieru',
+                    'internalSquads.includeNaive',
                 ])
                 .whereRef('internalSquadMembers.userId', '=', 'users.id'),
         ).as('activeInternalSquads');
