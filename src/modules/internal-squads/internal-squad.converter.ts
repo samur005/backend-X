@@ -21,6 +21,7 @@ const entityToModel = (entity: InternalSquadEntity): InternalSquads => {
         includeOlcrtc: entity.includeOlcrtc,
         includeAnytls: entity.includeAnytls,
         includeMieru: entity.includeMieru,
+        includeNaive: entity.includeNaive,
         createdAt: entity.createdAt,
         updatedAt: entity.updatedAt,
     };
