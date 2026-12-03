@@ -13,6 +13,7 @@ import { SyncAnytlsSquadAccessCommand } from '@modules/anytls/commands/sync-anyt
 import { SyncAwgSquadAccessCommand } from '@modules/awg/commands/sync-awg-squad-access.command';
 import { SyncMieruSquadAccessCommand } from '@modules/mieru/commands/sync-mieru-squad-access.command';
 import { SyncNaiveSquadAccessCommand } from '@modules/naive/commands/sync-naive-squad-access.command';
+import { SyncTrustTunnelSquadAccessCommand } from '@modules/trusttunnel/commands/sync-trusttunnel-squad-access.command';
 import { AddUsersToNodeEvent } from '@modules/nodes/events/add-users-to-node';
 import { SyncQwdttSquadAccessCommand } from '@modules/qwdtt/commands/sync-qwdtt-squad-access.command';
 import { ValidateUserIdsQuery } from '@modules/users/queries/validate-user-ids';
@@ -63,6 +64,7 @@ export class InternalSquadService {
             await this.commandBus.execute(new SyncAnytlsSquadAccessCommand());
             await this.commandBus.execute(new SyncMieruSquadAccessCommand());
             await this.commandBus.execute(new SyncNaiveSquadAccessCommand());
+            await this.commandBus.execute(new SyncTrustTunnelSquadAccessCommand());
         } catch (error) {
             this.logger.error(error);
         }
@@ -105,6 +107,7 @@ export class InternalSquadService {
         includeAnytls = false,
         includeMieru = false,
         includeNaive = false,
+        includeTrustTunnel = false,
     ): Promise<TResult<GetInternalSquadByUuidResponseModel>> {
         try {
             if (name === 'Default-Squad') {
@@ -120,6 +123,7 @@ export class InternalSquadService {
                 includeAnytls,
                 includeMieru,
                 includeNaive,
+                includeTrustTunnel,
             );
 
             await this.syncQwdttSquadAccess();
@@ -153,6 +157,7 @@ export class InternalSquadService {
         includeAnytls?: boolean,
         includeMieru?: boolean,
         includeNaive?: boolean,
+        includeTrustTunnel?: boolean,
     ): Promise<TResult<GetInternalSquadByUuidResponseModel>> {
         try {
             const internalSquad = await this.internalSquadRepository.findByUUID(uuid);
@@ -169,7 +174,8 @@ export class InternalSquadService {
                 includeOlcrtc === undefined &&
                 includeAnytls === undefined &&
                 includeMieru === undefined &&
-                includeNaive === undefined
+                includeNaive === undefined &&
+                includeTrustTunnel === undefined
             ) {
                 return fail(ERRORS.NAME_OR_INBOUNDS_REQUIRED);
             }
@@ -181,7 +187,8 @@ export class InternalSquadService {
                 includeOlcrtc !== undefined ||
                 includeAnytls !== undefined ||
                 includeMieru !== undefined ||
-                includeNaive !== undefined
+                includeNaive !== undefined ||
+                includeTrustTunnel !== undefined
             ) {
                 await this.internalSquadRepository.update({
                     uuid,
@@ -192,6 +199,7 @@ export class InternalSquadService {
                     ...(includeAnytls !== undefined ? { includeAnytls } : {}),
                     ...(includeMieru !== undefined ? { includeMieru } : {}),
                     ...(includeNaive !== undefined ? { includeNaive } : {}),
+                    ...(includeTrustTunnel !== undefined ? { includeTrustTunnel } : {}),
                 });
             }
 

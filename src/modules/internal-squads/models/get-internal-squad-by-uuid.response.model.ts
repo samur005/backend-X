@@ -13,6 +13,7 @@ export class GetInternalSquadByUuidResponseModel {
     public readonly includeAnytls: boolean;
     public readonly includeMieru: boolean;
     public readonly includeNaive: boolean;
+    public readonly includeTrustTunnel: boolean;
     public readonly info: {
         membersCount: number;
         inboundsCount: number;
@@ -33,6 +34,7 @@ export class GetInternalSquadByUuidResponseModel {
         this.includeAnytls = Boolean(entity.includeAnytls);
         this.includeMieru = Boolean(entity.includeMieru);
         this.includeNaive = Boolean(entity.includeNaive);
+        this.includeTrustTunnel = Boolean(entity.includeTrustTunnel);
         this.info = {
             membersCount: Number(entity.membersCount),
             inboundsCount: Number(entity.inboundsCount),
