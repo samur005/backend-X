@@ -23,6 +23,7 @@ import { UserEvent } from '@integration-modules/notifications/interfaces';
 import { SyncAnytlsSquadAccessCommand } from '@modules/anytls/commands/sync-anytls-squad-access.command';
 import { SyncAwgSquadAccessCommand } from '@modules/awg/commands/sync-awg-squad-access.command';
 import { SyncMieruSquadAccessCommand } from '@modules/mieru/commands/sync-mieru-squad-access.command';
+import { SyncNaiveSquadAccessCommand } from '@modules/naive/commands/sync-naive-squad-access.command';
 import { AddUserToNodeEvent } from '@modules/nodes/events/add-user-to-node';
 import { AddUsersToNodeEvent } from '@modules/nodes/events/add-users-to-node';
 import { RemoveUserFromNodeEvent } from '@modules/nodes/events/remove-user-from-node';
@@ -88,6 +89,7 @@ export class UsersService {
         try {
             await this.commandBus.execute(new SyncAnytlsSquadAccessCommand());
             await this.commandBus.execute(new SyncMieruSquadAccessCommand());
+            await this.commandBus.execute(new SyncNaiveSquadAccessCommand());
         } catch (error) {
             this.logger.error(error);
         }
