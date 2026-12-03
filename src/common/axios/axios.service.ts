@@ -58,6 +58,12 @@ import {
     INodeMieruSyncResponse,
     NODE_MIERU_ROUTES,
 } from './mieru-node.contract';
+import {
+    INodeTrustTunnelStatusResponse,
+    INodeTrustTunnelSyncRequest,
+    INodeTrustTunnelSyncResponse,
+    NODE_TRUSTTUNNEL_ROUTES,
+} from './trusttunnel-node.contract';
 import { MtlsSocksProxyAgent } from './mtls-agent';
 import {
     INodeOlcrtcGenerateRoomRequest,
@@ -760,6 +766,36 @@ export class AxiosService {
         return this.request<{ response: INodeMieruStatusResponse }>({
             label: 'GET MIERU STATUS',
             path: NODE_MIERU_ROUTES.STATUS,
+            opts,
+            method: 'get',
+            logAxiosError: false,
+            timeout: 15_000,
+        });
+    }
+
+    /*
+     * TRUSTTUNNEL SIDECAR (official trusttunnel_endpoint)
+     */
+
+    public async syncTrustTunnel(
+        data: INodeTrustTunnelSyncRequest,
+        opts: INodeConnectionOpts,
+    ): Promise<TResult<INodeTrustTunnelSyncResponse>> {
+        return this.request<{ response: INodeTrustTunnelSyncResponse }>({
+            label: 'SYNC TRUSTTUNNEL',
+            path: NODE_TRUSTTUNNEL_ROUTES.SYNC,
+            opts,
+            data,
+            timeout: 30_000,
+        });
+    }
+
+    public async getTrustTunnelStatus(
+        opts: INodeConnectionOpts,
+    ): Promise<TResult<INodeTrustTunnelStatusResponse>> {
+        return this.request<{ response: INodeTrustTunnelStatusResponse }>({
+            label: 'GET TRUSTTUNNEL STATUS',
+            path: NODE_TRUSTTUNNEL_ROUTES.STATUS,
             opts,
             method: 'get',
             logAxiosError: false,

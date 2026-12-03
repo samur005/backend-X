@@ -84,6 +84,7 @@ model Users {
   anytlsAccess                   AnyTlsUsers?
   mieruAccess                    MieruUsers?
   naiveAccess                    NaiveUsers?
+  trusttunnelAccess              TrustTunnelUsers?
 
   externalSquad ExternalSquads? @relation(fields: [externalSquadUuid], references: [uuid], onDelete: SetNull)
 
@@ -230,6 +231,7 @@ model Nodes {
   anytlsInstance   AnyTlsInstances?
   mieruInstance    MieruInstances?
   naiveInstance    NaiveInstances?
+  trusttunnelInstance TrustTunnelInstances?
 
   @@index([id])
   @@map("nodes")
@@ -338,6 +340,9 @@ model Hosts {
   // naive is the second inbound of the official sing-box sidecar on node-X.
   // Same subscription-face pattern as the other sidecar hosts.
   isNaive  Boolean @default(false) @map("is_naive")
+  // TrustTunnel is served by the official trusttunnel_endpoint binary on
+  // node-X, its own sidecar. Same subscription-face pattern as above.
+  isTrustTunnel Boolean @default(false) @map("is_trust_tunnel")
 
   configProfileInbounds ConfigProfileInbounds? @relation(fields: [configProfileInboundUuid], references: [uuid], onDelete: SetNull)
   configProfiles        ConfigProfiles?        @relation(fields: [configProfileUuid], references: [uuid], onDelete: SetNull)
@@ -425,6 +430,7 @@ model InternalSquads {
   includeAnytls Boolean @default(false) @map("include_anytls")
   includeMieru  Boolean @default(false) @map("include_mieru")
   includeNaive  Boolean @default(false) @map("include_naive")
+  includeTrustTunnel Boolean @default(false) @map("include_trust_tunnel")
 
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
@@ -1216,4 +1222,79 @@ model NaiveUsers {
   user Users @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@map("naive_users")
+}
+
+/// TrustTunnel global settings, one row.
+/// Combined Remnawave X work is AGPL-3.0-only. Field meanings follow the
+/// official TrustTunnel endpoint configuration (CONFIGURATION.md, Apache-2.0).
+/// node-X runs trusttunnel_endpoint as its own sidecar.
+model TrustTunnelSettings {
+  id Int @id @default(1)
+
+  enabled Boolean @default(false)
+  remark  String  @default("TrustTunnel")
+
+  defaultListenPort Int     @default(56013) @map("default_listen_port")
+  // 'both' (HTTP/2 + HTTP/3 on one port) | 'http2' | 'http3'
+  defaultProtocols  String  @default("both") @map("default_protocols")
+  // vpn.toml ipv6_available: whether the node may connect to IPv6 targets.
+  ipv6Available     Boolean @default(true) @map("ipv6_available")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+
+  @@map("trusttunnel_settings")
+}
+
+/// One trusttunnel_endpoint per node.
+model TrustTunnelInstances {
+  uuid String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+
+  nodeUuid String @unique @map("node_uuid") @db.Uuid
+
+  listen     String @default("0.0.0.0")
+  listenPort Int    @default(56013) @map("listen_port")
+  // '' = settings default; 'both' | 'http2' | 'http3'
+  protocols  String @default("")
+  // TLS host name of the endpoint (hosts.toml main_hosts) and the links' SNI.
+  // '' = trusttunnel.remnawave (self-signed) or the first host domain.
+  hostname   String @default("")
+
+  // 'self-signed' | 'pem' | 'files'
+  certSource      String  @default("self-signed") @map("cert_source")
+  certificatePem  String  @default("") @map("certificate_pem")
+  keyPem          String  @default("") @map("key_pem")
+  certificatePath String  @default("") @map("certificate_path")
+  keyPath         String  @default("") @map("key_path")
+  // Links set insecure=1 (always for self-signed).
+  insecure        Boolean @default(false)
+
+  // Public address override for links. Empty = host address, then node address.
+  endpoint String @default("")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+
+  node Nodes @relation(fields: [nodeUuid], references: [uuid], onDelete: Cascade)
+
+  @@map("trusttunnel_instances")
+}
+
+/// Per-user TrustTunnel credentials. One name/password works on every node's
+/// endpoint (users-on-one-listener, like AnyTLS and mieru).
+model TrustTunnelUsers {
+  userId BigInt @id @map("user_id")
+
+  enabled         Boolean @default(true)
+  grantedManually Boolean @default(true) @map("granted_manually")
+  // credentials.toml username; defaults to the panel username. No ':'.
+  name            String  @unique
+  password        String
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+
+  user Users @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("trusttunnel_users")
 }
