@@ -46,6 +46,7 @@ const entityToModel = (entity: HostsEntity): Hosts => {
         isAwg: entity.isAwg,
         isOlcrtc: entity.isOlcrtc,
         isAnytls: entity.isAnytls,
+        isMieru: entity.isMieru,
 
         vlessRouteId: entity.vlessRouteId,
 
