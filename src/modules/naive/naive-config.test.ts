@@ -5,6 +5,7 @@ import {
     NAIVE_DEFAULT_LISTEN_PORT,
     formatAlpn,
     parseAlpn,
+    naiveAutoDomains,
     resolveCertSource,
     resolveNaiveNetwork,
     resolveQuicCongestion,
@@ -92,8 +93,13 @@ describe('validateCredentials', () => {
 });
 
 describe('resolveCertSource', () => {
-    it('defaults to self-signed and detects pem and files', () => {
-        assert.equal(resolveCertSource({}), 'self-signed');
+    it('defaults to auto (node-side search) and detects pem and files', () => {
+        assert.equal(resolveCertSource({}), 'auto');
+        assert.equal(resolveCertSource({ certSource: 'self-signed' }), 'self-signed');
+        assert.equal(
+            resolveCertSource({ certSource: 'auto', certificatePem: 'c', keyPem: 'k' }),
+            'auto',
+        );
         assert.equal(resolveCertSource({ certificatePem: 'c', keyPem: 'k' }), 'pem');
         assert.equal(resolveCertSource({ certificatePath: '/c', keyPath: '/k' }), 'files');
         assert.equal(resolveCertSource({ certSource: 'files' }), 'files');
@@ -105,6 +111,30 @@ describe('resolveCertSource', () => {
         assert.equal(
             validateNaiveInstance({ certSource: 'files', certificatePath: '/c', keyPath: '/k' }),
             null,
+        );
+    });
+});
+
+describe('cert_source auto', () => {
+    it('is a valid source with no panel-side requirements', () => {
+        assert.equal(validateNaiveInstance({ certSource: 'auto' }), null);
+        assert.ok(validateNaiveInstance({ certSource: 'magic' }));
+    });
+
+    it('auto domains keep host names only, in order, de-duplicated', () => {
+        assert.deepEqual(
+            naiveAutoDomains([
+                'Node.Example.com.',
+                '203.0.113.7',
+                '2001:db8::1',
+                '',
+                null,
+                'node.example.com',
+                'localhost',
+                'bad/host',
+                'edge.example.org',
+            ]),
+            ['node.example.com', 'edge.example.org'],
         );
     });
 });

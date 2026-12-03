@@ -198,3 +198,43 @@ describe('mergeSingboxPayload', () => {
         assert.equal(c?.enabled, false);
     });
 });
+
+describe('cert_source auto', () => {
+    it('asks node-X to find the certificate for the SNI and the public host names', () => {
+        const inbound = buildNaiveSection({
+            settings,
+            instance: { ...instance, certSource: 'auto', sni: 'naive.example.com' },
+            users,
+            autoDomains: ['naive.example.com', 'edge.example.com', '203.0.113.7'],
+        });
+        assert.deepEqual(inbound?.tls, {
+            enabled: true,
+            serverName: 'naive.example.com',
+            auto: true,
+            autoDomains: ['edge.example.com'],
+        });
+    });
+
+    it('sends no self-signed SNI, PEM or paths, even if some are stored', () => {
+        const inbound = buildNaiveSection({
+            settings: { ...settings, defaultCertificatePem: 'C', defaultKeyPem: 'K' },
+            instance: { ...instance, certSource: 'auto', certificatePath: '/c', keyPath: '/k' },
+            users,
+            autoDomains: ['node.example.net'],
+        });
+        assert.deepEqual(inbound?.tls, {
+            enabled: true,
+            auto: true,
+            autoDomains: ['node.example.net'],
+        });
+    });
+
+    it('an empty stored source on a new listener resolves to auto', () => {
+        const inbound = buildNaiveSection({
+            settings,
+            instance: { ...instance, certSource: '' },
+            users,
+        });
+        assert.deepEqual(inbound?.tls, { enabled: true, auto: true });
+    });
+});
