@@ -177,4 +177,10 @@ export const CONTROLLERS_INFO = {
         description: 'Manage naive inbounds (official sing-box sidecar) on nodes, users and links.',
         resource: 'naive',
     },
+    TRUSTTUNNEL: {
+        tag: 'TrustTunnel Controller',
+        description:
+            'Manage TrustTunnel endpoints (official trusttunnel_endpoint sidecar) on nodes, users and links.',
+        resource: 'trusttunnel',
+    },
 } as const;

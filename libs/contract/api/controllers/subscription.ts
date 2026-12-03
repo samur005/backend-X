@@ -10,4 +10,5 @@ export const SUBSCRIPTION_ROUTES = {
     GET_ANYTLS: (shortUuid: string) => `${shortUuid}/anytls`,
     GET_MIERU: (shortUuid: string) => `${shortUuid}/mieru`,
     GET_NAIVE: (shortUuid: string) => `${shortUuid}/naive`,
+    GET_TRUSTTUNNEL: (shortUuid: string) => `${shortUuid}/trusttunnel`,
 } as const;
