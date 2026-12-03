@@ -29,6 +29,8 @@ import { HwidUserDeviceEntity } from '@modules/hwid-user-devices/entities/hwid-u
 import { CheckHwidExistsQuery } from '@modules/hwid-user-devices/queries/check-hwid-exists/check-hwid-exists.query';
 import { attachMieruToRenderedSubscription } from '@modules/mieru/mieru-links';
 import { GetMieruUserLinkQuery } from '@modules/mieru/queries';
+import { attachNaiveToRenderedSubscription } from '@modules/naive/naive-links';
+import { GetNaiveUserLinkQuery } from '@modules/naive/queries';
 import { attachOlcrtcToRenderedSubscription } from '@modules/olcrtc/olcrtc-links';
 import { GetOlcrtcUserLinksQuery } from '@modules/olcrtc/queries';
 import { GetQwdttUserLinkQuery } from '@modules/qwdtt/queries';
@@ -354,6 +356,19 @@ export class SubscriptionService {
                     srrContext.matchedResponseType,
                     subscription.subscription,
                     mieruLinks,
+                );
+            }
+            const naiveLinks = await this.queryBus
+                .execute(new GetNaiveUserLinkQuery(user.response.id))
+                .catch((error: unknown) => {
+                    this.logger.warn(`naive links: ${error}`);
+                    return [] as string[];
+                });
+            if (naiveLinks.length > 0) {
+                subscription.subscription = attachNaiveToRenderedSubscription(
+                    srrContext.matchedResponseType,
+                    subscription.subscription,
+                    naiveLinks,
                 );
             }
 
