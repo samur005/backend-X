@@ -10,6 +10,8 @@ import { AxiosService } from '@common/axios/axios.service';
 import { RawCacheService } from '@common/raw-cache';
 import { CACHE_KEYS, CACHE_KEYS_TTL } from '@libs/contracts/constants';
 
+import { SINGBOX_INTEGRATION_KEY } from '@modules/anytls/anytls.service';
+import { GetAnytlsNodePayloadQuery } from '@modules/anytls/queries';
 import { AWG_INTEGRATION_KEY } from '@modules/awg/awg.service';
 import { GetAwgNodePayloadQuery } from '@modules/awg/queries';
 import { ConfigProfileInboundEntity } from '@modules/config-profiles/entities';
@@ -228,6 +230,16 @@ export class StartAllNodesByProfileQueueProcessor extends WorkerHost {
                     nodeIntegrations = {
                         ...nodeIntegrations,
                         [OLCRTC_INTEGRATION_KEY]: olcrtcPayload,
+                    };
+                }
+
+                const anytlsPayload = await this.queryBus.execute(
+                    new GetAnytlsNodePayloadQuery(node.uuid),
+                );
+                if (anytlsPayload) {
+                    nodeIntegrations = {
+                        ...nodeIntegrations,
+                        [SINGBOX_INTEGRATION_KEY]: anytlsPayload,
                     };
                 }
 

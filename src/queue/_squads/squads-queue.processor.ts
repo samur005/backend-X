@@ -4,6 +4,7 @@ import { Processor, WorkerHost } from '@nestjs/bullmq';
 import { Logger } from '@nestjs/common';
 import { CommandBus, QueryBus } from '@nestjs/cqrs';
 
+import { SyncAnytlsSquadAccessCommand } from '@modules/anytls/commands/sync-anytls-squad-access.command';
 import { SyncAwgSquadAccessCommand } from '@modules/awg/commands/sync-awg-squad-access.command';
 import { ExternalSquadBulkActionsCommand } from '@modules/external-squads/commands/external-squad-bulk-actions';
 import { InternalSquadBulkActionsCommand } from '@modules/internal-squads/commands/internal-squad-bulk-actions';
@@ -91,6 +92,9 @@ export class SquadsQueueProcessor extends WorkerHost {
             await this.commandBus
                 .execute(new SyncAwgSquadAccessCommand())
                 .catch((error) => this.logger.error(`awg squad sync: ${error}`));
+            await this.commandBus
+                .execute(new SyncAnytlsSquadAccessCommand())
+                .catch((error) => this.logger.error(`anytls squad sync: ${error}`));
 
             return result;
         } catch (error) {
@@ -113,6 +117,9 @@ export class SquadsQueueProcessor extends WorkerHost {
             await this.commandBus
                 .execute(new SyncAwgSquadAccessCommand())
                 .catch((error) => this.logger.error(`awg squad sync: ${error}`));
+            await this.commandBus
+                .execute(new SyncAnytlsSquadAccessCommand())
+                .catch((error) => this.logger.error(`anytls squad sync: ${error}`));
 
             return result;
         } catch (error) {

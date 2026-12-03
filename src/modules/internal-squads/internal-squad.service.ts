@@ -9,6 +9,7 @@ import { fail, ok, TResult } from '@common/types';
 import { getDateRangeArrayUtil } from '@common/utils/get-date-range-array.util';
 import { ERRORS } from '@libs/contracts/constants/errors';
 
+import { SyncAnytlsSquadAccessCommand } from '@modules/anytls/commands/sync-anytls-squad-access.command';
 import { SyncAwgSquadAccessCommand } from '@modules/awg/commands/sync-awg-squad-access.command';
 import { AddUsersToNodeEvent } from '@modules/nodes/events/add-users-to-node';
 import { SyncQwdttSquadAccessCommand } from '@modules/qwdtt/commands/sync-qwdtt-squad-access.command';
@@ -53,6 +54,11 @@ export class InternalSquadService {
         }
         try {
             await this.commandBus.execute(new SyncAwgSquadAccessCommand());
+        } catch (error) {
+            this.logger.error(error);
+        }
+        try {
+            await this.commandBus.execute(new SyncAnytlsSquadAccessCommand());
         } catch (error) {
             this.logger.error(error);
         }

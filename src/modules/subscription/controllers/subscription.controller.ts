@@ -15,6 +15,7 @@ import {
 } from '@libs/contracts/api';
 import { GetSubscriptionInfoByShortUuidCommand } from '@libs/contracts/commands';
 
+import { AnytlsService } from '@modules/anytls/anytls.service';
 import { AwgService } from '@modules/awg/awg.service';
 import { OlcrtcService } from '@modules/olcrtc/olcrtc.service';
 import { QwdttService } from '@modules/qwdtt/qwdtt.service';
@@ -44,6 +45,7 @@ export class SubscriptionController {
         private readonly qwdttService: QwdttService,
         private readonly awgService: AwgService,
         private readonly olcrtcService: OlcrtcService,
+        private readonly anytlsService: AnytlsService,
     ) {}
 
     private async finalizeSubscriptionResponse(
@@ -151,6 +153,18 @@ export class SubscriptionController {
             .type(asJson ? 'application/json' : 'text/plain; charset=utf-8')
             .setHeader('Cache-Control', 'no-store')
             .send(document);
+    }
+
+    @Get([SUBSCRIPTION_ROUTES.GET + '/:shortUuid/anytls'])
+    async getAnytlsSubscription(
+        @Param() param: GetSubscriptionByShortUuidParamDto,
+        @Res() response: Response,
+    ): Promise<Response> {
+        const document = await this.anytlsService.getPublicDocument(param.shortUuid);
+        if (!document) {
+            return response.status(404).send('AnyTLS subscription not found');
+        }
+        return response.status(200).type('application/json').send(document);
     }
 
     @Get([SUBSCRIPTION_ROUTES.GET + '/:shortUuid'])

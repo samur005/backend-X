@@ -162,4 +162,9 @@ export const CONTROLLERS_INFO = {
         description: 'Manage olcRTC servers on nodes, rooms, per-user keys and status.',
         resource: 'olcrtc',
     },
+    ANYTLS: {
+        tag: 'AnyTLS Controller',
+        description: 'Manage AnyTLS inbounds on the shared sing-box sidecar, users and links.',
+        resource: 'anytls',
+    },
 } as const;

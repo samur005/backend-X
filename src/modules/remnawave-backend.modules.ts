@@ -4,6 +4,7 @@ import { ConditionalModule } from '@nestjs/config';
 import { isRestApi, isScheduler } from '@common/utils/startup-app';
 
 import { AdminModule } from './admin/admin.module';
+import { AnytlsModule } from './anytls/anytls.module';
 import { ApiTokensModule } from './api-tokens/api-tokens.module';
 import { AuthModule } from './auth/auth.module';
 import { AwgModule } from './awg/awg.module';
@@ -41,6 +42,7 @@ import { UsersModule } from './users/users.module';
         QwdttModule,
         AwgModule,
         OlcrtcModule,
+        AnytlsModule,
         ConditionalModule.registerWhen(AdminModule, () => isRestApi()),
         ConditionalModule.registerWhen(AuthModule, () => isRestApi()),
         ConditionalModule.registerWhen(SubscriptionPageConfigModule, () => isRestApi()),

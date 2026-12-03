@@ -13,6 +13,8 @@ import { CACHE_KEYS, CACHE_KEYS_TTL, EVENTS } from '@libs/contracts/constants';
 
 import { NodeEvent } from '@integration-modules/notifications/interfaces';
 
+import { SINGBOX_INTEGRATION_KEY } from '@modules/anytls/anytls.service';
+import { GetAnytlsNodePayloadQuery } from '@modules/anytls/queries';
 import { AWG_INTEGRATION_KEY } from '@modules/awg/awg.service';
 import { GetAwgNodePayloadQuery } from '@modules/awg/queries';
 import { GetResolvedIntegrationsQuery } from '@modules/node-integrations/queries/get-resolved-integrations';
@@ -249,6 +251,16 @@ export class StartNodeProcessor extends WorkerHost {
                 nodeIntegrations = {
                     ...nodeIntegrations,
                     [OLCRTC_INTEGRATION_KEY]: olcrtcPayload,
+                };
+            }
+
+            const anytlsPayload = await this.queryBus.execute(
+                new GetAnytlsNodePayloadQuery(node.uuid),
+            );
+            if (anytlsPayload) {
+                nodeIntegrations = {
+                    ...nodeIntegrations,
+                    [SINGBOX_INTEGRATION_KEY]: anytlsPayload,
                 };
             }
 

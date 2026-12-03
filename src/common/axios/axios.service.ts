@@ -69,6 +69,12 @@ import {
     INodeQwdttTrafficResponse,
     NODE_QWDTT_ROUTES,
 } from './qwdtt-node.contract';
+import {
+    INodeSingboxStatusResponse,
+    INodeSingboxSyncRequest,
+    INodeSingboxSyncResponse,
+    NODE_SINGBOX_ROUTES,
+} from './singbox-node.contract';
 
 const EMPTY_BODY: Readonly<Record<string, never>> = {};
 const MAX_NODE_ERROR_LENGTH = 2000;
@@ -692,6 +698,36 @@ export class AxiosService {
             data,
             logAxiosError: false,
             timeout: 90_000,
+        });
+    }
+
+    /*
+     * SING-BOX SIDECAR (AnyTLS, later mieru / naive)
+     */
+
+    public async syncSingbox(
+        data: INodeSingboxSyncRequest,
+        opts: INodeConnectionOpts,
+    ): Promise<TResult<INodeSingboxSyncResponse>> {
+        return this.request<{ response: INodeSingboxSyncResponse }>({
+            label: 'SYNC SINGBOX',
+            path: NODE_SINGBOX_ROUTES.SYNC,
+            opts,
+            data,
+            timeout: 30_000,
+        });
+    }
+
+    public async getSingboxStatus(
+        opts: INodeConnectionOpts,
+    ): Promise<TResult<INodeSingboxStatusResponse>> {
+        return this.request<{ response: INodeSingboxStatusResponse }>({
+            label: 'GET SINGBOX STATUS',
+            path: NODE_SINGBOX_ROUTES.STATUS,
+            opts,
+            method: 'get',
+            logAxiosError: false,
+            timeout: 15_000,
         });
     }
 

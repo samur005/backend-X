@@ -190,7 +190,8 @@ export function attachAnytlsToJsonConfig(body: string, links: string[]): string 
         if (Array.isArray(parsed)) {
             return body;
         }
-        parsed.anytls = { ...(asRecord(parsed.anytls) ?? {}), links: clean };
+        const existing = asRecord(parsed.anytls);
+        parsed.anytls = existing ? { ...existing, links: clean } : { links: clean };
         return JSON.stringify(parsed);
     } catch {
         return body;
