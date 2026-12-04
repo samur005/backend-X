@@ -95,6 +95,53 @@ export function hashSource(
     return parseHashes(stored).length === 0 ? '' : 'manual';
 }
 
+export interface IQwdttHashWarningInput {
+    enabled: boolean;
+    storedHashes: string;
+    autoVkHash: boolean;
+    hasVkCookies: boolean;
+    hasRemoteWdttAuth: boolean;
+    /** The last automatic hash creation attempt failed (details are in the backend log only). */
+    autoGenerateFailed?: boolean;
+}
+
+/**
+ * Admin-facing warnings (no secrets, no hash values). A link without `hashes=` makes the
+ * client fail with "no VK hashes", so tell the operator why the list is empty.
+ */
+export function hashWarnings(
+    input: IQwdttHashWarningInput,
+    env: NodeJS.Dict<string> = process.env,
+): string[] {
+    if (!input.enabled || effectiveHashes(input.storedHashes, env)) {
+        return [];
+    }
+    const base =
+        'qWDTT links are issued without VK hashes (hashes=), so clients cannot connect. ';
+    if (!input.autoVkHash) {
+        return [
+            base +
+                'Automatic hash creation is off: add hashes manually, set QWDTT_VK_HASH, or enable auto VK hash.',
+        ];
+    }
+    if (!input.hasVkCookies && !input.hasRemoteWdttAuth) {
+        return [
+            base +
+                'Automatic hash creation is on, but there are no VK cookies (remixsid) and no remote WDTT panel credentials: add them, add hashes manually, or set QWDTT_VK_HASH.',
+        ];
+    }
+    if (input.autoGenerateFailed) {
+        return [
+            base +
+                'The last automatic hash creation failed (see the backend log); check the VK cookies or add hashes manually.',
+        ];
+    }
+    return [
+        base +
+            'Automatic hash creation has not produced a hash yet; use "Generate hash" or add one manually.',
+    ];
+}
+
 /**
  * One-line qwdtt://config?... link. A second line would be parsed as part of
  * the password and the DTLS handshake would fail. Empty peer or password

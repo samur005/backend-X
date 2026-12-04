@@ -12,6 +12,7 @@ import {
     buildSubscriptionDocumentForProfiles,
     effectiveHashes,
     envHashOverride,
+    hashWarnings,
     normalizeHashes,
     parseHashes,
     stripHash,
@@ -302,5 +303,45 @@ describe('qWDTT in other subscription formats', () => {
         assert.match(yaml, /^qwdtt:/m);
         const xray = attachQwdttToRenderedSubscription('XRAY_JSON', '{"outbounds":[]}', [link]);
         assert.ok(JSON.parse(xray).qwdtt);
+    });
+});
+
+describe('hashWarnings', () => {
+    const base = {
+        enabled: true,
+        storedHashes: '',
+        autoVkHash: true,
+        hasVkCookies: true,
+        hasRemoteWdttAuth: false,
+    };
+
+    it('is silent while disabled or when any hash source resolves', () => {
+        assert.deepEqual(hashWarnings({ ...base, enabled: false }, {}), []);
+        assert.deepEqual(hashWarnings({ ...base, storedHashes: 'h1' }, {}), []);
+        assert.deepEqual(hashWarnings(base, { QWDTT_VK_HASH: 'envhash' }), []);
+    });
+
+    it('explains why the list is empty, without leaking values', () => {
+        const off = hashWarnings({ ...base, autoVkHash: false }, {});
+        assert.equal(off.length, 1);
+        assert.match(off[0], /Automatic hash creation is off/);
+
+        const noCreds = hashWarnings({ ...base, hasVkCookies: false }, {});
+        assert.match(noCreds[0], /no VK cookies/);
+
+        const failed = hashWarnings({ ...base, autoGenerateFailed: true }, {});
+        assert.match(failed[0], /last automatic hash creation failed/);
+
+        const pending = hashWarnings(base, {});
+        assert.match(pending[0], /has not produced a hash yet/);
+
+        for (const w of [...off, ...noCreds, ...failed, ...pending]) {
+            assert.match(w, /without VK hashes/);
+        }
+    });
+
+    it('treats a configured remote WDTT panel as a creation source', () => {
+        const w = hashWarnings({ ...base, hasVkCookies: false, hasRemoteWdttAuth: true }, {});
+        assert.doesNotMatch(w[0], /no VK cookies/);
     });
 });

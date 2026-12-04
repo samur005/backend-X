@@ -22,6 +22,7 @@ import {
     buildSubscriptionDocument,
     buildSubscriptionDocumentForProfiles,
     effectiveHashes,
+    hashWarnings,
     envHashOverride,
     generatePassword,
     hashSource,
@@ -38,6 +39,7 @@ import { ICreatedCall, QwdttVkClient, VkTransportError } from './qwdtt-vk';
 import { QwdttRepository, QwdttUserWithProfile } from './qwdtt.repository';
 import { qwdttCounterDelta } from './qwdtt-traffic';
 
+const MISSING_HASHES_LOG_INTERVAL_MS = 10 * 60 * 1000;
 const DEAD_THRESHOLD = 2;
 export const QWDTT_INTEGRATION_KEY = 'qwdtt';
 
@@ -47,6 +49,8 @@ export class QwdttService {
     private readonly vk = new QwdttVkClient();
     private readonly deadStreak = new Map<string, number>();
     private hashChain: Promise<unknown> = Promise.resolve();
+    private autoGenerateFailed = false;
+    private lastMissingHashesLogAt = 0;
 
     constructor(
         private readonly repository: QwdttRepository,
@@ -636,9 +640,35 @@ export class QwdttService {
                 resolvedHost: await this.resolveHostFromNodes(settings),
                 hashes,
                 egress: 'sidecar-nat',
+                warnings: this.hashWarningsFor(settings),
             },
             linkPreview: this.previewLink(settings, await this.resolveHostFromNodes(settings)),
         };
+    }
+
+    private hashWarningsFor(settings: QwdttSettings): string[] {
+        return hashWarnings({
+            enabled: settings.enabled,
+            storedHashes: settings.vkHashes,
+            autoVkHash: settings.autoVkHash,
+            hasVkCookies: Boolean(settings.vkCookies),
+            hasRemoteWdttAuth: Boolean(settings.remoteWdttUrl && settings.remoteWdttCookie),
+            autoGenerateFailed: this.autoGenerateFailed,
+        });
+    }
+
+    /** Log (at most every 10 minutes) that a link is being built without hashes. No secrets. */
+    private noteLinkWithoutHashes(settings: QwdttSettings): void {
+        const [warning] = this.hashWarningsFor(settings);
+        if (!warning) {
+            return;
+        }
+        const now = Date.now();
+        if (now - this.lastMissingHashesLogAt < MISSING_HASHES_LOG_INTERVAL_MS) {
+            return;
+        }
+        this.lastMissingHashesLogAt = now;
+        this.logger.warn(`qwdtt: ${warning}`);
     }
 
     private previewLink(settings: QwdttSettings, peer?: string): string {
@@ -656,6 +686,7 @@ export class QwdttService {
         settings: QwdttSettings,
         row: QwdttUserWithProfile,
     ): Promise<IQwdttLinkInput[]> {
+        this.noteLinkWithoutHashes(settings);
         const hosts = await this.repository.listQwdttHosts();
         const userSquads = await this.repository.listUserSquads(row.userId);
         const squadUuids = new Set(userSquads.map((item) => item.internalSquad.uuid));
@@ -744,6 +775,7 @@ export class QwdttService {
         if (!settings.enabled || !this.userIsActive(row)) {
             return '';
         }
+        this.noteLinkWithoutHashes(settings);
         return buildClientUri({
             remark: settings.remark || row.user.username,
             peer: peer ?? (await this.resolveHostFromNodes(settings)),
@@ -828,6 +860,20 @@ export class QwdttService {
     }
 
     private async generateLocked(
+        replaceOldest: boolean,
+        replaceHash: string,
+    ): Promise<ICreatedCall> {
+        try {
+            const call = await this.generateLockedInner(replaceOldest, replaceHash);
+            this.autoGenerateFailed = false;
+            return call;
+        } catch (error) {
+            this.autoGenerateFailed = true;
+            throw error;
+        }
+    }
+
+    private async generateLockedInner(
         replaceOldest: boolean,
         replaceHash: string,
     ): Promise<ICreatedCall> {
