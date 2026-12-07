@@ -19,7 +19,30 @@
 export const NODE_SINGBOX_ROUTES = {
     SYNC: '/node/singbox/sync',
     STATUS: '/node/singbox/status',
+    TRAFFIC: '/node/singbox/traffic',
 } as const;
+
+/**
+ * GET /node/singbox/traffic (node-X libs/contract/commands/singbox/traffic).
+ * Per-user AnyTLS / naive bytes from the official sing-box V2Ray API stats,
+ * cumulative since the node process started (sing-box restarts do not reset
+ * them). upBytes = from the client, downBytes = to the client. name is the
+ * AnyTLS user name or the naive username exactly as the panel sent it.
+ */
+export type TSingboxTrafficProtocol = 'anytls' | 'naive';
+
+export interface INodeSingboxTrafficEntry {
+    protocol: TSingboxTrafficProtocol;
+    name: string;
+    upBytes: number;
+    downBytes: number;
+}
+
+export interface INodeSingboxTrafficResponse {
+    /** false when the node's sing-box was built without with_v2ray_api. */
+    statsSupported: boolean;
+    users: INodeSingboxTrafficEntry[];
+}
 
 export const SINGBOX_INTEGRATION_KEY = 'singbox' as const;
 

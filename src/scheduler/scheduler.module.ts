@@ -3,9 +3,12 @@ import { CqrsModule } from '@nestjs/cqrs';
 
 import { PrometheusReporterModule } from '@integration-modules/prometheus-reporter/prometheus-reporter.module';
 
+import { AnytlsModule } from '@modules/anytls/anytls.module';
 import { AwgModule } from '@modules/awg/awg.module';
+import { MieruModule } from '@modules/mieru/mieru.module';
 import { OlcrtcModule } from '@modules/olcrtc/olcrtc.module';
 import { QwdttModule } from '@modules/qwdtt/qwdtt.module';
+import { SidecarTrafficModule } from '@modules/sidecar-traffic/sidecar-traffic.module';
 
 import { ENQUEUE_SERVICES } from './enqueue';
 import { EVENT_LISTENERS } from './events';
@@ -14,7 +17,16 @@ import { JOBS_SERVICES } from './tasks';
 import { NodeMetricsSubscriber } from './tasks/export-metrics/node-metrics.subscriber';
 
 @Module({
-    imports: [CqrsModule, PrometheusReporterModule, QwdttModule, AwgModule, OlcrtcModule],
+    imports: [
+        CqrsModule,
+        PrometheusReporterModule,
+        QwdttModule,
+        AwgModule,
+        OlcrtcModule,
+        AnytlsModule,
+        MieruModule,
+        SidecarTrafficModule,
+    ],
     controllers: [],
     providers: [
         ...ENQUEUE_SERVICES,

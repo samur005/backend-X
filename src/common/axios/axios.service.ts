@@ -56,6 +56,7 @@ import {
     INodeMieruStatusResponse,
     INodeMieruSyncRequest,
     INodeMieruSyncResponse,
+    INodeMieruTrafficResponse,
     NODE_MIERU_ROUTES,
 } from './mieru-node.contract';
 import { MtlsSocksProxyAgent } from './mtls-agent';
@@ -79,6 +80,7 @@ import {
     INodeSingboxStatusResponse,
     INodeSingboxSyncRequest,
     INodeSingboxSyncResponse,
+    INodeSingboxTrafficResponse,
     NODE_SINGBOX_ROUTES,
 } from './singbox-node.contract';
 
@@ -737,6 +739,19 @@ export class AxiosService {
         });
     }
 
+    public async getSingboxTraffic(
+        opts: INodeConnectionOpts,
+    ): Promise<TResult<INodeSingboxTrafficResponse>> {
+        return this.request<{ response: INodeSingboxTrafficResponse }>({
+            label: 'GET SINGBOX TRAFFIC',
+            path: NODE_SINGBOX_ROUTES.TRAFFIC,
+            opts,
+            method: 'get',
+            logAxiosError: false,
+            timeout: 15_000,
+        });
+    }
+
     /*
      * MIERU SIDECAR (official mita)
      */
@@ -760,6 +775,19 @@ export class AxiosService {
         return this.request<{ response: INodeMieruStatusResponse }>({
             label: 'GET MIERU STATUS',
             path: NODE_MIERU_ROUTES.STATUS,
+            opts,
+            method: 'get',
+            logAxiosError: false,
+            timeout: 15_000,
+        });
+    }
+
+    public async getMieruTraffic(
+        opts: INodeConnectionOpts,
+    ): Promise<TResult<INodeMieruTrafficResponse>> {
+        return this.request<{ response: INodeMieruTrafficResponse }>({
+            label: 'GET MIERU TRAFFIC',
+            path: NODE_MIERU_ROUTES.TRAFFIC,
             opts,
             method: 'get',
             logAxiosError: false,

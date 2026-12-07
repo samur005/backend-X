@@ -1,6 +1,6 @@
 /**
  * Panel side of the node-X mieru contract (internals.integrations.mieru,
- * POST /node/mieru/sync, GET /node/mieru/status). node-X runs the official
+ * POST /node/mieru/sync, GET /node/mieru/status, GET /node/mieru/traffic). node-X runs the official
  * enfein/mieru mita binary (GPL-3.0) as its own sidecar.
  * Combined Remnawave X work is AGPL-3.0-only.
  */
@@ -10,7 +10,24 @@ export const MIERU_INTEGRATION_KEY = 'mieru' as const;
 export const NODE_MIERU_ROUTES = {
     SYNC: '/node/mieru/sync',
     STATUS: '/node/mieru/status',
+    TRAFFIC: '/node/mieru/traffic',
 } as const;
+
+/**
+ * GET /node/mieru/traffic (node-X libs/contract/commands/mieru/traffic).
+ * Per-user bytes from the official `mita get metrics`, cumulative since the
+ * node process started (mita restarts do not reset them). upBytes = client
+ * to server (mita UploadBytes), downBytes = server to client.
+ */
+export interface INodeMieruTrafficEntry {
+    name: string;
+    upBytes: number;
+    downBytes: number;
+}
+
+export interface INodeMieruTrafficResponse {
+    users: INodeMieruTrafficEntry[];
+}
 
 /** Default mita listen port. 443 is reserved for Xray and is rejected. */
 export const MIERU_DEFAULT_LISTEN_PORT = 56011;

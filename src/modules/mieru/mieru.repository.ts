@@ -152,7 +152,9 @@ export class MieruRepository {
 
     public async listEnabledUsers(): Promise<MieruUserWithProfile[]> {
         return this.prisma.tx.mieruUsers.findMany({
-            where: { enabled: true },
+            // Only users who may connect now: a LIMITED (traffic), EXPIRED or
+            // DISABLED panel user is left out of the node config.
+            where: { enabled: true, user: { status: 'ACTIVE' } },
             include: { user: true },
             orderBy: { userId: 'asc' },
         });

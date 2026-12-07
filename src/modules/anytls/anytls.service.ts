@@ -22,6 +22,7 @@ import { ERRORS, INTERNAL_SQUADS_MODE } from '@libs/contracts/constants';
 import { mergeSingboxPayload } from '@modules/naive/naive-payload';
 import { GetNaiveInboundQuery } from '@modules/naive/queries/get-naive-inbound.query';
 import { generatePassword, isPrivateOrLocalPeerHost } from '@modules/qwdtt/qwdtt-links';
+import { sidecarPayloadFingerprint } from '@modules/sidecar-traffic/sidecar-traffic';
 
 import {
     DEFAULT_ANYTLS_LISTEN,
@@ -47,6 +48,9 @@ export { SINGBOX_INTEGRATION_KEY };
 @Injectable()
 export class AnytlsService {
     private readonly logger = new Logger(AnytlsService.name);
+
+    /** sing-box payload fingerprint per node, last pushed by syncChangedNodes. */
+    private readonly lastSynced = new Map<string, string>();
 
     constructor(
         private readonly repository: AnytlsRepository,
@@ -379,6 +383,38 @@ export class AnytlsService {
             this.logger.error(error);
             return fail(ERRORS.GET_ANYTLS_ERROR);
         }
+    }
+
+    /**
+     * Cron (mirrors OlcrtcService.syncChangedNodes): push the sing-box payload
+     * (AnyTLS + naive) to every node whose payload changed since the last
+     * push, e.g. a user hit the traffic limit or expired (LIMITED / EXPIRED
+     * users are not in the payload) or was reset back to ACTIVE.
+     */
+    public async syncChangedNodes(): Promise<number> {
+        const nodes = await this.repository.listSingboxNodes();
+        let pushed = 0;
+        for (const node of nodes) {
+            if (node.isDisabled) {
+                continue;
+            }
+            const payload: INodeSingboxSyncRequest = (await this.getNodePayload(node.uuid)) ?? {
+                enabled: false,
+                anytls: null,
+            };
+            const fingerprint = sidecarPayloadFingerprint(payload);
+            if (this.lastSynced.get(node.uuid) === fingerprint) {
+                continue;
+            }
+            const result = await this.axios.syncSingbox(payload, this.opts(node));
+            if (!result.isOk) {
+                this.logger.debug(`sing-box: sync ${node.name}: ${result.message ?? 'failed'}`);
+                continue;
+            }
+            this.lastSynced.set(node.uuid, fingerprint);
+            pushed++;
+        }
+        return pushed;
     }
 
     public async syncAssignedNodes() {
