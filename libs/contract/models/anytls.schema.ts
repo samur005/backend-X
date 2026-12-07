@@ -9,7 +9,8 @@ import { z } from 'zod';
  * node-X. mieru and naive will be extra inbounds in that same process.
  */
 
-export const ANYTLS_CERT_SOURCE_VALUES = ['pem', 'files', 'self-signed'] as const;
+/** auto = found on the node by node-X (certbot, acme.sh, Caddy, ...). */
+export const ANYTLS_CERT_SOURCE_VALUES = ['auto', 'pem', 'files', 'self-signed'] as const;
 
 export const AnyTlsSettingsSchema = z.object({
     enabled: z.boolean(),
@@ -91,6 +92,19 @@ export const AnyTlsNodeStatusSchema = z.object({
                     listenPort: z.number().int(),
                     users: z.number().int(),
                     tls: z.boolean(),
+                    // cert_source=auto: the file node-X picked (never key contents)
+                    certificate: z
+                        .object({
+                            source: z.literal('auto'),
+                            certificatePath: z.string(),
+                            keyPath: z.string(),
+                            domain: z.string(),
+                            wildcard: z.boolean(),
+                            notAfter: z.string(),
+                            subject: z.string(),
+                            issuer: z.string(),
+                        })
+                        .optional(),
                     error: z.string().optional(),
                 })
                 .optional(),

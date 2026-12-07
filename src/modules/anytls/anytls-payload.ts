@@ -16,6 +16,7 @@ import {
     parseAlpn,
     parsePaddingScheme,
     resolveCertSource,
+    anytlsAutoDomains,
 } from './anytls-config';
 
 export interface IAnytlsPayloadUser {
@@ -52,13 +53,20 @@ export function buildSingboxSyncRequest(options: {
     settings: IAnytlsPayloadSettings;
     instance: IAnytlsPayloadInstance | null;
     users: IAnytlsPayloadUser[];
+    /** cert_source=auto: public host names of this node (hosts, endpoint, node address). */
+    autoDomains?: string[];
 }): INodeSingboxSyncRequest {
     if (!options.settings.enabled || !options.instance) {
         return { enabled: false, anytls: null };
     }
     return {
         enabled: true,
-        anytls: buildAnytlsInbound(options.settings, options.instance, options.users),
+        anytls: buildAnytlsInbound(
+            options.settings,
+            options.instance,
+            options.users,
+            options.autoDomains,
+        ),
     };
 }
 
@@ -66,6 +74,7 @@ export function buildAnytlsInbound(
     settings: IAnytlsPayloadSettings,
     instance: IAnytlsPayloadInstance,
     users: IAnytlsPayloadUser[],
+    autoDomains: string[] = [],
 ): INodeSingboxAnytlsInbound {
     const padding = instance.paddingScheme.trim()
         ? parsePaddingScheme(instance.paddingScheme)
@@ -103,6 +112,16 @@ export function buildAnytlsInbound(
     } else if (source === 'pem') {
         inbound.tls.certificate = instance.certificatePem || settings.defaultCertificatePem;
         inbound.tls.key = instance.keyPem || settings.defaultKeyPem;
+    } else if (source === 'auto') {
+        // node-X searches the node for a certificate covering the SNI, then
+        // these names. No PEM, paths or self-signed fallback is sent.
+        inbound.tls.auto = true;
+        const domains = anytlsAutoDomains([sni, ...autoDomains]).filter(
+            (domain) => domain !== inbound.tls.serverName,
+        );
+        if (domains.length > 0) {
+            inbound.tls.autoDomains = domains;
+        }
     }
     // self-signed: no PEM or paths; the node supervisor generates a cert.
     return inbound;

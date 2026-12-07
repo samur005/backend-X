@@ -87,6 +87,56 @@ AnyTLS requires TLS on the inbound. v1 sources, in order of instance configurati
 3. **Self-signed** (`cert_source = self-signed`, the default): the node agent generates
    a certificate for the configured SNI (or `anytls.remnawave` if SNI is empty).
    Subscription links then include `insecure=1`.
+4. **Auto** (`cert_source = auto`): node-X looks for an existing certificate on the node,
+   exactly like naive `auto` (see `docs/naive.md`).
+
+### `auto`: certificate found on the node
+
+The panel sends `tls: { enabled: true, auto: true, serverName?, autoDomains? }`.
+`serverName` is the listener SNI (instance SNI, else the settings default SNI);
+`autoDomains` are the public host names of that node: addresses of AnyTLS hosts bound
+to it, the listener `endpoint`, the node address (IP literals are dropped).
+
+node-X searches, in this order (`SINGBOX_CERT_SEARCH_PATHS=/a:/b` first):
+
+- `/etc/letsencrypt/live` (certbot, also what remnawave-reverse-proxy uses; wildcard
+  and `-0001` lineages included)
+- `/root/.acme.sh`, `~/.acme.sh` (`<domain>/`, `<domain>_ecc/`), `/acme.sh`
+- Caddy storage: `/var/lib/caddy/.local/share/caddy/certificates`,
+  `/root/.local/share/caddy/certificates`, `/data/caddy/certificates`,
+  `/var/lib/remnawave/caddy-data/caddy/certificates`
+- `/etc/nginx/ssl`, `/etc/remnawave/certs`, `/var/lib/remnawave/certs`
+
+Rules: exact DNS SAN beats a wildcard; expired / not-yet-valid certificates and keys
+that do not belong to the certificate are skipped; longest validity wins.
+
+**Nothing found: there is no self-signed fallback.** The AnyTLS inbound is not started
+and the sync / `GET /node/singbox/status` (`inbounds.anytls.error`) say why (what was
+searched, what was skipped). naive on the same node keeps running. This keeps the
+subscription consistent: links of an `auto` listener do not set `insecure=1` (the
+certificate is expected to be valid), so a silent self-signed certificate would make
+every verifying client fail without any visible reason. Once a matching certificate
+appears (or is mounted), the next sync or the 6 h re-check starts AnyTLS again.
+
+Renewals: re-checked on every sync and every 6 h (`SINGBOX_CERT_RECHECK_MS`); sing-box
+is restarted only when the chosen certificate actually changed.
+
+Status `inbounds.anytls.certificate`: chosen `certificatePath`, `keyPath`, matched
+`domain`, `wildcard`, `notAfter`, `subject`, `issuer` (no key contents).
+
+node-X runs in Docker: mount the certificate directory read-only into the node
+container (`live/` holds symlinks into `archive/`, so mount the whole directory):
+
+```yaml
+services:
+  remnanode:
+    volumes:
+      - /etc/letsencrypt:/etc/letsencrypt:ro
+      # acme.sh:  - /root/.acme.sh:/root/.acme.sh:ro
+      # Caddy (same compose file): - caddy_data:/var/lib/remnawave/caddy-data:ro
+```
+
+The default for new AnyTLS listeners stays `self-signed`; `auto` is opt-in per listener.
 
 Reality, ECH and certificate pins are out of scope for v1.
 

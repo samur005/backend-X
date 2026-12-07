@@ -32,6 +32,7 @@ import {
     parseAlpn,
     parsePaddingScheme,
     resolveCertSource,
+    anytlsAutoDomains,
     validateAnytlsInstance,
     validateAnytlsSettings,
 } from './anytls-config';
@@ -349,6 +350,24 @@ export class AnytlsService {
     }
 
     /**
+     * cert_source=auto: the names a certificate on the node may be issued
+     * for: AnyTLS hosts bound to this node, the listener endpoint, then the
+     * node address (IP literals are dropped; node-X matches SNI first).
+     */
+    private async autoDomainsFor(instance: AnyTlsInstanceWithNode): Promise<string[]> {
+        const hosts = await this.repository.listAnytlsHosts();
+        const fromHosts = hosts
+            .filter(
+                (host) =>
+                    !host.isDisabled &&
+                    host.nodes.length === 1 &&
+                    host.nodes[0]?.nodeUuid === instance.nodeUuid,
+            )
+            .map((host) => host.address);
+        return anytlsAutoDomains([...fromHosts, instance.endpoint, instance.node.address]);
+    }
+
+    /**
      * The whole sing-box payload of a node: the AnyTLS section plus the naive
      * section of the same node (one sing-box process serves both). Null when
      * the node has neither an AnyTLS instance nor a naive inbound.
@@ -359,7 +378,9 @@ export class AnytlsService {
         if (instance) {
             const settings = await this.repository.getOrCreateSettings();
             const users = await this.repository.listEnabledUsers();
-            anytls = buildSingboxSyncRequest({ settings, instance, users });
+            const autoDomains =
+                resolveCertSource(instance) === 'auto' ? await this.autoDomainsFor(instance) : [];
+            anytls = buildSingboxSyncRequest({ settings, instance, users, autoDomains });
         }
         const naive = await this.queryBus.execute(new GetNaiveInboundQuery(nodeUuid));
         return mergeSingboxPayload(anytls, naive);

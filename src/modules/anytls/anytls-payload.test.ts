@@ -89,3 +89,55 @@ describe('sing-box node payload', () => {
         assert.equal(files.anytls?.tls.certificate, undefined);
     });
 });
+
+describe('cert_source auto', () => {
+    const users = [{ name: 'alice', password: 'secret' }];
+
+    it('asks node-X to find the certificate for the SNI and the public host names', () => {
+        const request = buildSingboxSyncRequest({
+            settings,
+            instance: { ...instance, certSource: 'auto', sni: 'anytls.example.com' },
+            users,
+            autoDomains: ['anytls.example.com', 'edge.example.com', '203.0.113.7'],
+        });
+        assert.deepEqual(request.anytls?.tls, {
+            enabled: true,
+            serverName: 'anytls.example.com',
+            alpn: ['h2', 'http/1.1'],
+            auto: true,
+            autoDomains: ['edge.example.com'],
+        });
+    });
+
+    it('sends no self-signed SNI, PEM or paths, even if some are stored', () => {
+        const request = buildSingboxSyncRequest({
+            settings: {
+                ...settings,
+                defaultSni: '',
+                defaultCertificatePem: 'C',
+                defaultKeyPem: 'K',
+            },
+            instance: { ...instance, certSource: 'auto', certificatePath: '/c', keyPath: '/k' },
+            users,
+            autoDomains: ['node.example.net'],
+        });
+        assert.deepEqual(request.anytls?.tls, {
+            enabled: true,
+            alpn: ['h2', 'http/1.1'],
+            auto: true,
+            autoDomains: ['node.example.net'],
+        });
+    });
+
+    it('self-signed and empty stored sources are unchanged', () => {
+        for (const certSource of ['self-signed', '']) {
+            const request = buildSingboxSyncRequest({
+                settings: { ...settings, defaultSni: '' },
+                instance: { ...instance, certSource },
+                users,
+            });
+            assert.equal(request.anytls?.tls.auto, undefined);
+            assert.equal(request.anytls?.tls.serverName, 'anytls.remnawave');
+        }
+    });
+});

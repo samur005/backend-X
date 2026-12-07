@@ -1028,7 +1028,7 @@ model AnyTlsInstances {
   alpn     String  @default("h2,http/1.1")
   insecure Boolean @default(false)
 
-  // Cert source: 'pem' | 'files' | 'self-signed'
+  // Cert source: 'auto' (node-X finds a certificate on the node) | 'pem' | 'files' | 'self-signed'
   certSource       String @default("self-signed") @map("cert_source")
   certificatePem   String @default("") @map("certificate_pem")
   keyPem           String @default("") @map("key_pem")
