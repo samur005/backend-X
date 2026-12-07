@@ -7,6 +7,7 @@ import { RecordNodesUsageTask } from './record-nodes-usage/record-nodes-usage.ta
 import { RecordUserUsageTask } from './record-user-usage/record-user-usage.task';
 import { RESET_USER_TRAFFIC_TASKS } from './reset-user-traffic-jobs';
 import { SERVICE_JOBS_TASKS } from './service';
+import { SidecarTrafficTask } from './sidecar-traffic/sidecar-traffic.task';
 import { USERS_JOBS_TASKS } from './users-jobs';
 
 export const ENQUEUE_SERVICES = [
@@ -20,4 +21,5 @@ export const ENQUEUE_SERVICES = [
     QwdttTask,
     AwgTask,
     OlcrtcTask,
+    SidecarTrafficTask,
 ];

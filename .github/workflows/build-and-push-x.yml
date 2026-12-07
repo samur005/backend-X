@@ -16,7 +16,7 @@ env:
   FRONTEND_URL: https://github.com/samur005/frontend-X/releases/download/3.4.11-x.20/remnawave-frontend.zip
   FRONTEND_REPO: samur005/frontend-X
   FRONTEND_TAG: 3.4.11-x.20
-  VERSION_TAG: 3.4.11-x.24
+  VERSION_TAG: 3.4.11-x.25
 
 jobs:
   build-docker-images:

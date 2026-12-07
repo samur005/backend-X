@@ -157,9 +157,30 @@ export class AnytlsRepository {
         });
     }
 
+    /** Nodes with an AnyTLS instance or a naive inbound (one sing-box sidecar each). */
+    public async listSingboxNodes() {
+        return this.prisma.tx.nodes.findMany({
+            where: {
+                OR: [{ anytlsInstance: { isNot: null } }, { naiveInstance: { isNot: null } }],
+            },
+            select: {
+                id: true,
+                uuid: true,
+                name: true,
+                address: true,
+                port: true,
+                proxyUrl: true,
+                isDisabled: true,
+            },
+            orderBy: { id: 'asc' },
+        });
+    }
+
     public async listEnabledUsers(): Promise<AnyTlsUserWithProfile[]> {
         return this.prisma.tx.anyTlsUsers.findMany({
-            where: { enabled: true },
+            // Only users who may connect now: a LIMITED (traffic), EXPIRED or
+            // DISABLED panel user is left out of the node config.
+            where: { enabled: true, user: { status: 'ACTIVE' } },
             include: { user: true },
             orderBy: { userId: 'asc' },
         });

@@ -22,6 +22,7 @@ import {
 import { ERRORS, INTERNAL_SQUADS_MODE } from '@libs/contracts/constants';
 
 import { generatePassword, isPrivateOrLocalPeerHost } from '@modules/qwdtt/qwdtt-links';
+import { sidecarPayloadFingerprint } from '@modules/sidecar-traffic/sidecar-traffic';
 
 import {
     DEFAULT_MIERU_LISTEN,
@@ -46,6 +47,9 @@ export { MIERU_INTEGRATION_KEY };
 @Injectable()
 export class MieruService {
     private readonly logger = new Logger(MieruService.name);
+
+    /** mita payload fingerprint per node, last pushed by syncChangedNodes. */
+    private readonly lastSynced = new Map<string, string>();
 
     constructor(
         private readonly repository: MieruRepository,
@@ -345,6 +349,36 @@ export class MieruService {
             this.logger.error(error);
             return fail(ERRORS.GET_MIERU_ERROR);
         }
+    }
+
+    /**
+     * Cron (mirrors OlcrtcService.syncChangedNodes): push the mita payload to
+     * every node whose payload changed since the last push, e.g. a user hit
+     * the traffic limit or expired (LIMITED / EXPIRED users are not in the
+     * payload) or was reset back to ACTIVE.
+     */
+    public async syncChangedNodes(): Promise<number> {
+        const instances = await this.repository.listInstances();
+        let pushed = 0;
+        for (const instance of instances) {
+            const node = instance.node;
+            if (node.isDisabled) {
+                continue;
+            }
+            const payload = (await this.getNodePayload(node.uuid)) ?? disabledMieruSyncRequest();
+            const fingerprint = sidecarPayloadFingerprint(payload);
+            if (this.lastSynced.get(node.uuid) === fingerprint) {
+                continue;
+            }
+            const result = await this.axios.syncMieru(payload, this.opts(node));
+            if (!result.isOk) {
+                this.logger.debug(`mieru: sync ${node.name}: ${result.message ?? 'failed'}`);
+                continue;
+            }
+            this.lastSynced.set(node.uuid, fingerprint);
+            pushed++;
+        }
+        return pushed;
     }
 
     public async syncAssignedNodes() {

@@ -84,6 +84,7 @@ model Users {
   anytlsAccess                   AnyTlsUsers?
   mieruAccess                    MieruUsers?
   naiveAccess                    NaiveUsers?
+  sidecarNodeTraffic             SidecarUserNodeTraffic[]
 
   externalSquad ExternalSquads? @relation(fields: [externalSquadUuid], references: [uuid], onDelete: SetNull)
 
@@ -230,6 +231,7 @@ model Nodes {
   anytlsInstance   AnyTlsInstances?
   mieruInstance    MieruInstances?
   naiveInstance    NaiveInstances?
+  sidecarUserTraffic SidecarUserNodeTraffic[]
 
   @@index([id])
   @@map("nodes")
@@ -1216,4 +1218,29 @@ model NaiveUsers {
   user Users @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@map("naive_users")
+}
+
+/// Per-(protocol, user, node) baseline of the AnyTLS / naive (GET
+/// /node/singbox/traffic, official sing-box V2Ray API stats) and mieru
+/// (GET /node/mieru/traffic, official mita metrics) counters. Same rules as
+/// OlcrtcUserNodeTraffic: last_* NULL = not seen yet (count nothing), lower
+/// than before = the node restarted (count from zero). reported_* is what was
+/// charged (display only). protocol: 'anytls' | 'naive' | 'mieru'.
+/// Combined Remnawave X work is AGPL-3.0-only.
+model SidecarUserNodeTraffic {
+  protocol          String
+  userId            BigInt   @map("user_id")
+  nodeId            BigInt   @map("node_id")
+  lastUpBytes       BigInt?  @map("last_up_bytes")
+  lastDownBytes     BigInt?  @map("last_down_bytes")
+  reportedUpBytes   BigInt   @default(0) @map("reported_up_bytes")
+  reportedDownBytes BigInt   @default(0) @map("reported_down_bytes")
+  updatedAt         DateTime @default(now()) @updatedAt @map("updated_at")
+
+  user Users @relation(fields: [userId], references: [id], onDelete: Cascade)
+  node Nodes @relation(fields: [nodeId], references: [id], onDelete: Cascade)
+
+  @@id([protocol, userId, nodeId])
+  @@index([nodeId, protocol])
+  @@map("sidecar_user_node_traffic")
 }
