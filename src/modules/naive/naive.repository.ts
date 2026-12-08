@@ -99,6 +99,14 @@ export class NaiveRepository {
         });
     }
 
+    /** cert_source=auto: remember the certificate domain node-X reported ('' = none). */
+    public async setAutoCertDomain(nodeUuid: string, domain: string): Promise<void> {
+        await this.prisma.tx.naiveInstances.updateMany({
+            where: { nodeUuid, autoCertDomain: { not: domain } },
+            data: { autoCertDomain: domain },
+        });
+    }
+
     public async upsertInstance(
         nodeUuid: string,
         data: Omit<Partial<NaiveInstances>, 'uuid' | 'nodeUuid' | 'createdAt' | 'updatedAt'>,

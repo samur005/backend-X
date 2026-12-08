@@ -39,6 +39,8 @@ export const AnyTlsInstanceSchema = z.object({
     hasCertificate: z.boolean(),
     certificatePath: z.string(),
     keyPath: z.string(),
+    // cert_source=auto: certificate domain node-X reported (used as SNI when SNI is empty)
+    autoCertDomain: z.string().optional(),
     paddingScheme: z.string(),
     endpoint: z.string(),
     users: z.number().int(),
@@ -100,6 +102,7 @@ export const AnyTlsNodeStatusSchema = z.object({
                             keyPath: z.string(),
                             domain: z.string(),
                             wildcard: z.boolean(),
+                            selectedBy: z.enum(['sni', 'autoDomains', 'fallback']).optional(),
                             notAfter: z.string(),
                             subject: z.string(),
                             issuer: z.string(),

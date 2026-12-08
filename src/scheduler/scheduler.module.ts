@@ -6,6 +6,7 @@ import { PrometheusReporterModule } from '@integration-modules/prometheus-report
 import { AnytlsModule } from '@modules/anytls/anytls.module';
 import { AwgModule } from '@modules/awg/awg.module';
 import { MieruModule } from '@modules/mieru/mieru.module';
+import { NaiveModule } from '@modules/naive/naive.module';
 import { OlcrtcModule } from '@modules/olcrtc/olcrtc.module';
 import { QwdttModule } from '@modules/qwdtt/qwdtt.module';
 import { SidecarTrafficModule } from '@modules/sidecar-traffic/sidecar-traffic.module';
@@ -25,6 +26,7 @@ import { NodeMetricsSubscriber } from './tasks/export-metrics/node-metrics.subsc
         OlcrtcModule,
         AnytlsModule,
         MieruModule,
+        NaiveModule,
         SidecarTrafficModule,
     ],
     controllers: [],

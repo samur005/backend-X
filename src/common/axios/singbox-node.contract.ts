@@ -127,6 +127,18 @@ export interface INodeSingboxAnytlsInboundStatus {
     listenPort: number;
     users: number;
     tls: boolean;
+    certificate?: {
+        source: 'auto';
+        certificatePath: string;
+        keyPath: string;
+        domain: string;
+        wildcard: boolean;
+        // node-X >= the AnyTLS/naive auto-SNI change; older nodes omit it.
+        selectedBy?: 'sni' | 'autoDomains' | 'fallback';
+        notAfter: string;
+        subject: string;
+        issuer: string;
+    };
     error?: string;
 }
 
@@ -135,6 +147,18 @@ export interface INodeSingboxNaiveInboundStatus {
     network: TNaiveNetwork;
     users: number;
     tls: boolean;
+    certificate?: {
+        source: 'auto';
+        certificatePath: string;
+        keyPath: string;
+        domain: string;
+        wildcard: boolean;
+        // node-X >= the AnyTLS/naive auto-SNI change; older nodes omit it.
+        selectedBy?: 'sni' | 'autoDomains' | 'fallback';
+        notAfter: string;
+        subject: string;
+        issuer: string;
+    };
     error?: string;
 }
 

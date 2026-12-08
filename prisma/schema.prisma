@@ -1041,6 +1041,10 @@ model AnyTlsInstances {
   // Public address override for links. Empty = host address, then node address.
   endpoint String @default("")
 
+  // cert_source=auto: domain of the certificate node-X reported in its last status.
+  // Used as the link SNI when the listener SNI (and the settings default) is empty.
+  autoCertDomain String @default("") @map("auto_cert_domain")
+
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
 
@@ -1193,6 +1197,10 @@ model NaiveInstances {
 
   // Public address override for links. Empty = host address, then node address.
   endpoint String @default("")
+
+  // cert_source=auto: domain of the certificate node-X reported in its last status.
+  // Used as the link SNI (peer) when the listener SNI (and the settings default) is empty.
+  autoCertDomain String @default("") @map("auto_cert_domain")
 
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @default(now()) @updatedAt @map("updated_at")

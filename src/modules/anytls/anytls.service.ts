@@ -22,6 +22,7 @@ import { ERRORS, INTERNAL_SQUADS_MODE } from '@libs/contracts/constants';
 import { mergeSingboxPayload } from '@modules/naive/naive-payload';
 import { GetNaiveInboundQuery } from '@modules/naive/queries/get-naive-inbound.query';
 import { generatePassword, isPrivateOrLocalPeerHost } from '@modules/qwdtt/qwdtt-links';
+import { reportedAutoCertDomain, resolveLinkSni } from '@modules/sidecar-traffic/auto-cert-domain';
 import { sidecarPayloadFingerprint } from '@modules/sidecar-traffic/sidecar-traffic';
 
 import {
@@ -463,8 +464,44 @@ export class AnytlsService {
                 continue;
             }
             out.push({ nodeUuid: node.uuid, nodeName: node.name, ...result.response });
+            await this.rememberAutoCertDomain(
+                node.uuid,
+                reportedAutoCertDomain(result.response.inbounds?.anytls),
+            );
         }
         return out;
+    }
+
+    private async rememberAutoCertDomain(nodeUuid: string, domain: string): Promise<void> {
+        try {
+            await this.repository.setAutoCertDomain(nodeUuid, domain);
+        } catch (error) {
+            this.logger.debug(`anytls: storing the auto certificate domain failed: ${error}`);
+        }
+    }
+
+    /**
+     * Cron (once a minute, next to the sidecar sync): read the sing-box status
+     * of nodes with an AnyTLS listener on cert_source=auto and remember the
+     * certificate domain node-X picked, so links can use it as the SNI when
+     * the listener SNI is empty. naive does the same on its side.
+     */
+    public async refreshAutoCertDomains(): Promise<void> {
+        const instances = await this.repository.listInstances();
+        for (const instance of instances) {
+            if (instance.node.isDisabled || resolveCertSource(instance) !== 'auto') {
+                continue;
+            }
+            const result = await this.axios.getSingboxStatus(this.opts(instance.node));
+            if (!result.isOk) {
+                // Unreachable: keep the last reported domain.
+                continue;
+            }
+            await this.rememberAutoCertDomain(
+                instance.node.uuid,
+                reportedAutoCertDomain(result.response.inbounds?.anytls),
+            );
+        }
     }
 
     private async syncInstance(instance: AnyTlsInstanceWithNode) {
@@ -643,7 +680,15 @@ export class AnytlsService {
         port: number,
         remark: string,
     ): IAnytlsLinkInput {
-        const sni = instance.sni.trim() || settings.defaultSni.trim();
+        // Manual SNI (listener, then settings default) wins. cert_source=auto with
+        // no manual SNI: use the domain of the certificate node-X picked on this
+        // node (last status). The address stays as is; only the SNI changes.
+        const sni = resolveLinkSni({
+            instanceSni: instance.sni,
+            defaultSni: settings.defaultSni,
+            certSource: resolveCertSource(instance),
+            autoCertDomain: instance.autoCertDomain,
+        });
         const alpn = instance.alpn.trim() || settings.defaultAlpn;
         const insecure = instance.insecure || settings.defaultInsecure;
         const source = resolveCertSource(instance);
@@ -731,6 +776,7 @@ export class AnytlsService {
             hasCertificate,
             certificatePath: instance.certificatePath,
             keyPath: instance.keyPath,
+            autoCertDomain: instance.autoCertDomain,
             paddingScheme: instance.paddingScheme,
             endpoint: instance.endpoint,
             users: 0,
