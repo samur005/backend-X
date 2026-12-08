@@ -15,6 +15,11 @@ export interface IQwdttLinkInput {
     workers: number;
     clientPort: number;
     password: string;
+    /**
+     * viewPosition of the panel host this link was built from (hosts.view_position).
+     * null / undefined when the link comes from the raw-node fallback (no host).
+     */
+    viewPosition?: number | null;
 }
 
 export interface IQwdttSubProfile {
