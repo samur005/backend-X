@@ -4,7 +4,7 @@ import { PrismaClientKnownRequestError } from '@prisma/client/runtime/library';
 import { Injectable, Logger } from '@nestjs/common';
 import { QueryBus } from '@nestjs/cqrs';
 
-import { XRayConfig } from '@common/helpers/xray-config';
+import { validateConfigProfileInbounds, XRayConfig } from '@common/helpers/xray-config';
 import { RawCacheService } from '@common/raw-cache';
 import { fail, ok, TResult } from '@common/types';
 import { diffInbounds } from '@common/utils/inbounds';
@@ -143,6 +143,7 @@ export class ConfigProfileService {
             }
 
             const validatedConfig = new XRayConfig(config);
+            validateConfigProfileInbounds(validatedConfig.getConfig());
             const sortedConfig = validatedConfig.getSortedConfig();
 
             const profileEntity = new ConfigProfileEntity({
@@ -270,6 +271,7 @@ export class ConfigProfileService {
             const existingInbounds = existingConfigProfile.inbounds;
 
             const validatedConfig = new XRayConfig(config);
+            validateConfigProfileInbounds(validatedConfig.getConfig());
 
             validatedConfig.cleanInboundClients(false);
             validatedConfig.fixIncorrectServerNames();
