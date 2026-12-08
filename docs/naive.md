@@ -166,6 +166,14 @@ Exactly `naiveLink` in 3s-ui `util/genLink.go`. Per public address:
 `naive+quic://` is emitted because the v1.14.7 naive inbound and outbound support QUIC
 (`network` `udp`/both, outbound `quic: true`), as 3s-ui does.
 
+Link selection (`default_link_select` / instance `link_select`, `default_include_legacy_link` / instance `include_legacy_link`):
+
+- link select `all` (default): both modern links, as above; `h2`: only `naive+https://` (`-h2`); `h3`: only `naive+quic://` (`-h3`).
+- legacy link: on (default) emits the `http2://` link, off drops it.
+- the instance value `''` inherits the settings default; instance legacy override is `''` | `on` | `off`.
+- the choice is intersected with the listener network: a tcp listener never gets `-h3`, a udp listener never gets `-h2`. Choosing `h3` on a tcp listener (or `h2` on udp) therefore emits no modern link; only the legacy link remains if it is enabled.
+- suffixes stay `-h2` / `-h3` even when only one modern link is emitted.
+
 Tests (`bun run test:naive`) compare against links printed by Go from the verbatim 3s-ui
 functions (six fixtures: password with `@ / ? %`, IPv6, bracketed IPv6, unicode name and
 remark, tcp/udp/both, insecure + ALPN, an ALPN injection attempt).

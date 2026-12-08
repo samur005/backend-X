@@ -18,6 +18,18 @@ export const NAIVE_NETWORK_VALUES = ['both', 'tcp', 'udp'] as const;
 /** '' = sing-box default (bbr). */
 export const NAIVE_QUIC_CONGESTION_VALUES = ['', 'bbr', 'cubic', 'reno'] as const;
 
+/**
+ * Which modern naive links a subscription gets: 'all' = naive+https (-h2) and
+ * naive+quic (-h3), 'h2' = naive+https only, 'h3' = naive+quic only. Always
+ * intersected with the listener network (tcp has no h3, udp has no h2).
+ */
+export const NAIVE_LINK_SELECT_VALUES = ['all', 'h2', 'h3'] as const;
+export type TNaiveLinkSelect = (typeof NAIVE_LINK_SELECT_VALUES)[number];
+
+/** Instance override of defaultIncludeLegacyLink: '' = inherit, 'on' | 'off'. */
+export const NAIVE_LEGACY_LINK_VALUES = ['', 'on', 'off'] as const;
+export type TNaiveLegacyLink = (typeof NAIVE_LEGACY_LINK_VALUES)[number];
+
 export const NaiveSettingsSchema = z.object({
     enabled: z.boolean(),
     remark: z.string(),
@@ -30,6 +42,8 @@ export const NaiveSettingsSchema = z.object({
     // PEMs are omitted from GET responses that must not leak the key; the
     // update body may set them. hasDefaultCertificate is the public flag.
     hasDefaultCertificate: z.boolean(),
+    defaultLinkSelect: z.enum(NAIVE_LINK_SELECT_VALUES),
+    defaultIncludeLegacyLink: z.boolean(),
 });
 
 export const NaiveInstanceSchema = z.object({
@@ -53,6 +67,9 @@ export const NaiveInstanceSchema = z.object({
     autoCertDomain: z.string().optional(),
     endpoint: z.string(),
     users: z.number().int(),
+    // '' = follow the settings default.
+    linkSelect: z.enum(['', ...NAIVE_LINK_SELECT_VALUES]),
+    includeLegacyLink: z.enum(NAIVE_LEGACY_LINK_VALUES),
 });
 
 export const NaiveStatusSchema = z.object({

@@ -33,6 +33,10 @@ import {
     naiveAutoDomains,
     parseAlpn,
     resolveCertSource,
+    resolveInstanceLinkSelectValue,
+    resolveInstanceLegacyLinkValue,
+    resolveNaiveIncludeLegacyLink,
+    resolveNaiveLinkSelect,
     resolveNaiveNetwork,
     validateCredentials,
     validateNaiveInstance,
@@ -130,6 +134,8 @@ export class NaiveService {
                 network: body.network ?? existing?.network ?? '',
                 quicCongestionControl:
                     body.quicCongestionControl ?? existing?.quicCongestionControl ?? '',
+                linkSelect: body.linkSelect ?? existing?.linkSelect ?? '',
+                includeLegacyLink: body.includeLegacyLink ?? existing?.includeLegacyLink ?? '',
                 sni: body.sni ?? existing?.sni ?? settings.defaultSni,
                 alpn:
                     body.alpn !== undefined
@@ -669,6 +675,11 @@ export class NaiveService {
                 alpn: parseAlpn(alpn),
                 insecure: insecure || source === 'self-signed',
             },
+            linkSelect: resolveNaiveLinkSelect(instance.linkSelect, settings.defaultLinkSelect),
+            includeLegacyLink: resolveNaiveIncludeLegacyLink(
+                instance.includeLegacyLink,
+                settings.defaultIncludeLegacyLink,
+            ),
         };
     }
 
@@ -748,6 +759,8 @@ export class NaiveService {
             autoCertDomain: instance.autoCertDomain,
             endpoint: instance.endpoint,
             users: 0,
+            linkSelect: resolveInstanceLinkSelectValue(instance.linkSelect),
+            includeLegacyLink: resolveInstanceLegacyLinkValue(instance.includeLegacyLink),
         };
     }
 
@@ -768,6 +781,8 @@ export class NaiveService {
                 defaultAlpn: settings.defaultAlpn,
                 defaultInsecure: settings.defaultInsecure,
                 hasDefaultCertificate: Boolean(settings.defaultCertificatePem.trim()),
+                defaultLinkSelect: resolveNaiveLinkSelect(settings.defaultLinkSelect),
+                defaultIncludeLegacyLink: settings.defaultIncludeLegacyLink,
             },
             status: {
                 instances: instances.length,

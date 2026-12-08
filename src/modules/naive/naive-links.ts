@@ -20,6 +20,10 @@ export interface INaiveLinkTls {
 }
 
 export interface INaiveLinkInput {
+    /** Which modern links to emit, intersected with network. Unset = 'all'. */
+    linkSelect?: string;
+    /** Emit the legacy http2:// link. Unset = true. */
+    includeLegacyLink?: boolean;
     /** Basic-auth user name (the panel username). */
     name: string;
     password: string;
@@ -93,19 +97,24 @@ export function renderNaiveLinks(input: INaiveLinkInput): INaiveRenderedLink[] {
     const query = encodeNaiveQuery(buildParams(input.tls));
     const remark = input.remark ?? '';
 
-    const legacyPayload = Buffer.from(
-        `${input.name}:${input.password}@${authority}`,
-        'utf8',
-    ).toString('base64');
-    let legacy = `http2://${legacyPayload}?${query}`;
-    if (remark) {
-        legacy += `#${goEscape(remark, 'fragment')}`;
+    const links: INaiveRenderedLink[] = [];
+    if (input.includeLegacyLink !== false) {
+        const legacyPayload = Buffer.from(
+            `${input.name}:${input.password}@${authority}`,
+            'utf8',
+        ).toString('base64');
+        let legacy = `http2://${legacyPayload}?${query}`;
+        if (remark) {
+            legacy += `#${goEscape(remark, 'fragment')}`;
+        }
+        links.push({ kind: 'http2', remark, uri: legacy });
     }
-    const links: INaiveRenderedLink[] = [{ kind: 'http2', remark, uri: legacy }];
 
     const userinfo = `${goEscape(input.name, 'userPassword')}:${goEscape(input.password, 'userPassword')}`;
-    const wantsTcp = input.network !== 'udp';
-    const wantsUdp = input.network !== 'tcp';
+    const wantsH2 = input.linkSelect !== 'h3';
+    const wantsH3 = input.linkSelect !== 'h2';
+    const wantsTcp = input.network !== 'udp' && wantsH2;
+    const wantsUdp = input.network !== 'tcp' && wantsH3;
     const plain = (scheme: 'naive+https' | 'naive+quic', suffix: string) => {
         const name = `${remark}${suffix}`;
         return `${scheme}://${userinfo}@${authority}?${query}#${goEscape(name, 'fragment')}`;

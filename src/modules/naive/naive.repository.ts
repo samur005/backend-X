@@ -119,6 +119,8 @@ export class NaiveRepository {
                 listenPort: data.listenPort ?? 56012,
                 network: data.network ?? '',
                 quicCongestionControl: data.quicCongestionControl ?? '',
+                linkSelect: data.linkSelect ?? '',
+                includeLegacyLink: data.includeLegacyLink ?? '',
                 sni: data.sni ?? '',
                 alpn: data.alpn ?? '',
                 insecure: data.insecure ?? false,
