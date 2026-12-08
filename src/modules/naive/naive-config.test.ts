@@ -8,6 +8,12 @@ import {
     naiveAutoDomains,
     resolveCertSource,
     resolveNaiveNetwork,
+    naiveLinkSelectConflicts,
+    resolveInstanceLegacyLinkValue,
+    resolveNaiveIncludeLegacyLink,
+    resolveNaiveLinkSelect,
+    validateLinkSelect,
+    validateLegacyLink,
     resolveQuicCongestion,
     validateCredentials,
     validateListenPort,
@@ -136,5 +142,46 @@ describe('cert_source auto', () => {
             ]),
             ['node.example.com', 'edge.example.org'],
         );
+    });
+});
+
+describe('subscription link selection', () => {
+    it('instance override wins, empty inherits the settings default, unknown falls back to all', () => {
+        assert.equal(resolveNaiveLinkSelect('h2', 'h3'), 'h2');
+        assert.equal(resolveNaiveLinkSelect('', 'h3'), 'h3');
+        assert.equal(resolveNaiveLinkSelect('', ''), 'all');
+        assert.equal(resolveNaiveLinkSelect(undefined, undefined), 'all');
+        assert.equal(resolveNaiveLinkSelect('bogus', 'h2'), 'h2');
+    });
+
+    it('legacy link override: on / off / inherit', () => {
+        assert.equal(resolveNaiveIncludeLegacyLink('on', false), true);
+        assert.equal(resolveNaiveIncludeLegacyLink('off', true), false);
+        assert.equal(resolveNaiveIncludeLegacyLink('', true), true);
+        assert.equal(resolveNaiveIncludeLegacyLink('', false), false);
+        assert.equal(resolveInstanceLegacyLinkValue('x'), '');
+        assert.equal(resolveInstanceLegacyLinkValue('off'), 'off');
+    });
+
+    it('validates the values', () => {
+        assert.equal(validateLinkSelect('all', false), null);
+        assert.ok(validateLinkSelect('', false));
+        assert.equal(validateLinkSelect('', true), null);
+        assert.ok(validateLinkSelect('h4', true));
+        assert.equal(validateLegacyLink(''), null);
+        assert.equal(validateLegacyLink('on'), null);
+        assert.ok(validateLegacyLink('yes'));
+        assert.ok(validateNaiveInstance({ linkSelect: 'h4' }));
+        assert.equal(validateNaiveInstance({ linkSelect: '', includeLegacyLink: 'off' }), null);
+        assert.ok(validateNaiveSettings({ defaultLinkSelect: '' }));
+    });
+
+    it('detects a link choice the network does not serve', () => {
+        assert.equal(naiveLinkSelectConflicts('h3', 'tcp'), true);
+        assert.equal(naiveLinkSelectConflicts('h2', 'udp'), true);
+        assert.equal(naiveLinkSelectConflicts('h3', 'udp'), false);
+        assert.equal(naiveLinkSelectConflicts('h2', 'tcp'), false);
+        assert.equal(naiveLinkSelectConflicts('all', 'tcp'), false);
+        assert.equal(naiveLinkSelectConflicts('h3', 'both'), false);
     });
 });

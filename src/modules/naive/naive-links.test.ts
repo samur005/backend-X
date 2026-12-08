@@ -260,3 +260,90 @@ describe('subscription attach helpers', () => {
         assert.ok(attachNaiveToRenderedSubscription('MIHOMO', 'x: 1\n', links).includes('naive:'));
     });
 });
+
+describe('renderNaiveLinks: link selection x network x legacy link', () => {
+    const base = {
+        name: 'alice',
+        password: 'pw',
+        server: 'a.example.com',
+        port: 56012,
+        remark: 'DE',
+        tls: { sni: 'a.example.com' },
+    };
+    const all = renderNaiveLinks(base);
+    const legacy = all[0]!;
+    const h2 = all[1]!;
+    const h3 = all[2]!;
+
+    // network -> transports the listener serves
+    const networks: Array<[string | undefined, boolean, boolean]> = [
+        [undefined, true, true],
+        ['', true, true],
+        ['both', true, true],
+        ['tcp', true, false],
+        ['udp', false, true],
+    ];
+    const selects: Array<string | undefined> = [undefined, 'all', 'h2', 'h3'];
+    const legacies: Array<boolean | undefined> = [undefined, true, false];
+
+    for (const [network, netTcp, netUdp] of networks) {
+        for (const linkSelect of selects) {
+            for (const includeLegacyLink of legacies) {
+                const expectLegacy = includeLegacyLink !== false;
+                const expectH2 = netTcp && linkSelect !== 'h3';
+                const expectH3 = netUdp && linkSelect !== 'h2';
+                const expected = [
+                    ...(expectLegacy ? [legacy] : []),
+                    ...(expectH2 ? [h2] : []),
+                    ...(expectH3 ? [h3] : []),
+                ];
+                it(`network=${JSON.stringify(network)} linkSelect=${JSON.stringify(linkSelect)} legacy=${JSON.stringify(includeLegacyLink)}`, () => {
+                    const links = renderNaiveLinks({
+                        ...base,
+                        network,
+                        linkSelect,
+                        includeLegacyLink,
+                    });
+                    assert.deepEqual(links, expected);
+                    // Suffixes are kept even when only one modern link is emitted.
+                    for (const link of links) {
+                        if (link.kind === 'https') assert.equal(link.remark, 'DE-h2');
+                        if (link.kind === 'quic') assert.equal(link.remark, 'DE-h3');
+                    }
+                });
+            }
+        }
+    }
+
+    it('h3 selected on a tcp listener emits nothing modern (only legacy when enabled)', () => {
+        assert.deepEqual(
+            renderNaiveLinks({ ...base, network: 'tcp', linkSelect: 'h3' }).map((l) => l.kind),
+            ['http2'],
+        );
+        assert.deepEqual(
+            renderNaiveLinks({
+                ...base,
+                network: 'tcp',
+                linkSelect: 'h3',
+                includeLegacyLink: false,
+            }),
+            [],
+        );
+    });
+
+    it('h2 selected on a udp listener emits nothing modern (only legacy when enabled)', () => {
+        assert.deepEqual(
+            renderNaiveLinks({ ...base, network: 'udp', linkSelect: 'h2' }).map((l) => l.kind),
+            ['http2'],
+        );
+        assert.deepEqual(
+            renderNaiveLinks({
+                ...base,
+                network: 'udp',
+                linkSelect: 'h2',
+                includeLegacyLink: false,
+            }),
+            [],
+        );
+    });
+});

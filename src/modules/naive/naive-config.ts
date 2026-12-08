@@ -33,6 +33,61 @@ export const DEFAULT_NAIVE_NETWORK: TNaiveNetwork = 'both';
 
 export const DEFAULT_SELF_SIGNED_SNI = 'naive.remnawave';
 
+/** Subscription links: which modern links to emit. */
+export const NAIVE_LINK_SELECT_VALUES = ['all', 'h2', 'h3'] as const;
+export type TNaiveLinkSelect = (typeof NAIVE_LINK_SELECT_VALUES)[number];
+
+/** Instance override of the legacy http2:// link: '' = inherit the settings default. */
+export const NAIVE_LEGACY_LINK_VALUES = ['', 'on', 'off'] as const;
+export type TNaiveLegacyLink = (typeof NAIVE_LEGACY_LINK_VALUES)[number];
+
+export function isNaiveLinkSelect(value: unknown): value is TNaiveLinkSelect {
+    return (NAIVE_LINK_SELECT_VALUES as readonly unknown[]).includes(value);
+}
+
+/** Instance override ('' = inherit) -> settings default -> 'all'. */
+export function resolveNaiveLinkSelect(
+    value: string | null | undefined,
+    fallback: string | null | undefined = 'all',
+): TNaiveLinkSelect {
+    if (isNaiveLinkSelect(value)) {
+        return value;
+    }
+    return isNaiveLinkSelect(fallback) ? fallback : 'all';
+}
+
+/** Instance override '' | 'on' | 'off' -> settings default boolean. */
+export function resolveNaiveIncludeLegacyLink(
+    value: string | null | undefined,
+    fallback: boolean,
+): boolean {
+    if (value === 'on') {
+        return true;
+    }
+    if (value === 'off') {
+        return false;
+    }
+    return fallback;
+}
+
+/** Raw instance value for API responses: keeps '' (= inherit). */
+export function resolveInstanceLinkSelectValue(value: string): '' | TNaiveLinkSelect {
+    return isNaiveLinkSelect(value) ? value : '';
+}
+
+export function resolveInstanceLegacyLinkValue(value: string): TNaiveLegacyLink {
+    return value === 'on' || value === 'off' ? value : '';
+}
+
+/**
+ * True when the chosen modern link is not served by the listener network:
+ * h2 needs tcp, h3 needs udp. Links are intersected, so such a choice emits
+ * no modern link at all.
+ */
+export function naiveLinkSelectConflicts(linkSelect: string, network: string): boolean {
+    return (linkSelect === 'h2' && network === 'udp') || (linkSelect === 'h3' && network === 'tcp');
+}
+
 /** Xray already binds this on node-X. The naive inbound must not. */
 export const NAIVE_FORBIDDEN_LISTEN_PORTS: readonly number[] = [443];
 
@@ -121,6 +176,26 @@ export function validateNetwork(value: string, allowEmpty: boolean): string | nu
         return `network must be one of ${NAIVE_NETWORK_VALUES.join(', ')}`;
     }
     return null;
+}
+
+export function validateLinkSelect(value: string, allowEmpty: boolean): string | null {
+    if (value === '' && allowEmpty) {
+        return null;
+    }
+    if (!isNaiveLinkSelect(value)) {
+        return (
+            (allowEmpty ? 'link select must be empty or one of ' : 'link select must be one of ') +
+            NAIVE_LINK_SELECT_VALUES.join(', ')
+        );
+    }
+    return null;
+}
+
+export function validateLegacyLink(value: string): string | null {
+    if ((NAIVE_LEGACY_LINK_VALUES as readonly string[]).includes(value)) {
+        return null;
+    }
+    return 'include legacy link must be empty, on or off';
 }
 
 export function validateQuicCongestion(value: string): string | null {
@@ -233,9 +308,17 @@ export interface INaiveSettingsInput {
     defaultCertificatePem?: string;
     defaultKeyPem?: string;
     certSource?: string;
+    defaultLinkSelect?: string;
+    defaultIncludeLegacyLink?: boolean;
 }
 
 export function validateNaiveSettings(input: INaiveSettingsInput): string | null {
+    if (input.defaultLinkSelect !== undefined) {
+        const error = validateLinkSelect(input.defaultLinkSelect, false);
+        if (error) {
+            return error;
+        }
+    }
     if (input.defaultListenPort !== undefined) {
         const portError = validateListenPort(input.defaultListenPort);
         if (portError) {
@@ -272,6 +355,8 @@ export function validateNaiveSettings(input: INaiveSettingsInput): string | null
 }
 
 export interface INaiveInstanceInput {
+    linkSelect?: string;
+    includeLegacyLink?: string;
     listen?: string;
     listenPort?: number;
     network?: string;
@@ -288,6 +373,18 @@ export interface INaiveInstanceInput {
 }
 
 export function validateNaiveInstance(input: INaiveInstanceInput): string | null {
+    if (input.linkSelect !== undefined) {
+        const error = validateLinkSelect(input.linkSelect, true);
+        if (error) {
+            return error;
+        }
+    }
+    if (input.includeLegacyLink !== undefined) {
+        const error = validateLegacyLink(input.includeLegacyLink);
+        if (error) {
+            return error;
+        }
+    }
     if (input.listen !== undefined) {
         const listenError = validateListen(input.listen);
         if (listenError) {

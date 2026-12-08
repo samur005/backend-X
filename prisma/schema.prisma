@@ -1166,6 +1166,10 @@ model NaiveSettings {
   defaultInsecure              Boolean @default(false) @map("default_insecure")
   defaultCertificatePem        String  @default("") @map("default_certificate_pem")
   defaultKeyPem                String  @default("") @map("default_key_pem")
+  // Subscription links: 'all' (legacy http2:// + h2 + h3) | 'h2' (naive+https) | 'h3' (naive+quic)
+  defaultLinkSelect            String  @default("all") @map("default_link_select")
+  // false = do not emit the legacy http2:// link.
+  defaultIncludeLegacyLink     Boolean @default(true) @map("default_include_legacy_link")
 
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
@@ -1201,6 +1205,11 @@ model NaiveInstances {
   // cert_source=auto: domain of the certificate node-X reported in its last status.
   // Used as the link SNI (peer) when the listener SNI (and the settings default) is empty.
   autoCertDomain String @default("") @map("auto_cert_domain")
+
+  // Subscription link overrides. '' = use the settings default.
+  // linkSelect: '' | 'all' | 'h2' | 'h3'; includeLegacyLink: '' | 'on' | 'off'.
+  linkSelect        String @default("") @map("link_select")
+  includeLegacyLink String @default("") @map("include_legacy_link")
 
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @default(now()) @updatedAt @map("updated_at")

@@ -6,6 +6,7 @@ import {
     NAIVE_CERT_SOURCE_VALUES,
     NAIVE_NETWORK_VALUES,
     NAIVE_QUIC_CONGESTION_VALUES,
+    NAIVE_LINK_SELECT_VALUES,
     NaiveViewSchema,
 } from '../../models';
 
@@ -33,6 +34,8 @@ export namespace UpdateNaiveCommand {
         defaultCertificatePem: z.string().optional(),
         defaultKeyPem: z.string().optional(),
         syncNodes: z.boolean().optional(),
+        defaultLinkSelect: z.enum(NAIVE_LINK_SELECT_VALUES).optional(),
+        defaultIncludeLegacyLink: z.boolean().optional(),
     });
 
     export type Request = z.infer<typeof RequestSchema>;

@@ -6,6 +6,8 @@ import {
     NAIVE_CERT_SOURCE_VALUES,
     NAIVE_NETWORK_VALUES,
     NAIVE_QUIC_CONGESTION_VALUES,
+    NAIVE_LINK_SELECT_VALUES,
+    NAIVE_LEGACY_LINK_VALUES,
     NaiveInstanceSchema,
 } from '../../models';
 
@@ -53,6 +55,8 @@ export namespace UpsertNaiveInstanceCommand {
         quicCongestionControl: z.enum(NAIVE_QUIC_CONGESTION_VALUES).optional(),
         endpoint: z.string().optional(),
         syncNode: z.boolean().optional(),
+        linkSelect: z.enum(['', ...NAIVE_LINK_SELECT_VALUES]).optional(),
+        includeLegacyLink: z.enum(NAIVE_LEGACY_LINK_VALUES).optional(),
     });
     export type RequestBody = z.infer<typeof RequestBodySchema>;
 
