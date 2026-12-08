@@ -10,6 +10,7 @@ import {
     TOlcrtcProvider,
 } from '@common/axios/olcrtc-node.contract';
 import { fail, ok, TResult } from '@common/types';
+import { IOrderedSubscriptionEntry } from '@common/utils/subscription-order/subscription-order.util';
 import {
     CreateOlcrtcServerCommand,
     GenerateOlcrtcKeysCommand,
@@ -63,6 +64,8 @@ const KEY_BATCH = 1000;
 export interface IOlcrtcUserLink {
     serverUuid: string;
     hostUuid: string;
+    /** viewPosition of the panel host; null for the raw-server fallback. */
+    viewPosition?: number | null;
     nodeUuid: string;
     remark: string;
     provider: string;
@@ -503,6 +506,22 @@ export class OlcrtcService {
         return links.map((link) => link.uri);
     }
 
+    /** Same links as getPublicLinksForUser, with the viewPosition of their panel host. */
+    public async getPublicLinkEntriesForUser(userId: bigint): Promise<IOrderedSubscriptionEntry[]> {
+        const settings = await this.repository.getOrCreateSettings();
+        if (!settings.enabled) {
+            return [];
+        }
+        const peer = await this.ensurePeer(userId);
+        if (!peer) {
+            return [];
+        }
+        const links = await this.buildUserLinks(settings, peer.user, peer, false);
+        return links
+            .map((link) => ({ link: link.uri, viewPosition: link.viewPosition ?? null }))
+            .filter((entry) => Boolean(entry.link));
+    }
+
     /**
      * GET /api/sub/:shortUuid/olcrtc: olcrtc docs/sub.md text, or the same
      * data as JSON when asked for.
@@ -913,6 +932,7 @@ export class OlcrtcService {
             const link = this.buildLink(settings, server, peer.key, {
                 hostUuid: host.uuid,
                 hostRemark: host.remark,
+                viewPosition: host.viewPosition,
             });
             if (link) {
                 out.push(link);
@@ -941,7 +961,7 @@ export class OlcrtcService {
         settings: OlcrtcSettings,
         server: OlcrtcServerWithNode,
         key: string,
-        host: { hostUuid: string; hostRemark: string | null },
+        host: { hostUuid: string; hostRemark: string | null; viewPosition?: number | null },
     ): IOlcrtcUserLink | null {
         if (!isOlcrtcProvider(server.provider)) {
             return null;
@@ -963,6 +983,7 @@ export class OlcrtcService {
         return {
             serverUuid: server.uuid,
             hostUuid: host.hostUuid,
+            viewPosition: host.viewPosition ?? null,
             nodeUuid: server.nodeUuid,
             remark,
             provider: server.provider,

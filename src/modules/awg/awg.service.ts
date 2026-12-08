@@ -6,6 +6,7 @@ import { AxiosService } from '@common/axios';
 import { INodeAwgSyncRequest } from '@common/axios/awg-node.contract';
 import { INodeConnectionOpts } from '@common/axios/axios.interfaces';
 import { fail, ok, TResult } from '@common/types';
+import { IOrderedSubscriptionEntry } from '@common/utils/subscription-order/subscription-order.util';
 import {
     GetAwgCommand,
     GetAwgUserLinkCommand,
@@ -67,6 +68,8 @@ export const AWG_INTEGRATION_KEY = 'awg';
 
 export interface IAwgUserConfig extends IAwgClientConfig {
     hostUuid: string;
+    /** viewPosition of the panel host; null for the raw-node fallback. */
+    viewPosition?: number | null;
     remark: string;
     nodeUuid: string;
 }
@@ -435,6 +438,22 @@ export class AwgService {
         }
         const configs = await this.buildUserConfigs(settings, access.user, access.peers);
         return configs.map((item) => item.vpn).filter(Boolean);
+    }
+
+    /** Same links as getPublicLinksForUser, with the viewPosition of their panel host. */
+    public async getPublicLinkEntriesForUser(userId: bigint): Promise<IOrderedSubscriptionEntry[]> {
+        const settings = await this.repository.getOrCreateSettings();
+        if (!settings.enabled) {
+            return [];
+        }
+        const access = await this.ensureSubscriptionAccess(userId);
+        if (!access) {
+            return [];
+        }
+        const configs = await this.buildUserConfigs(settings, access.user, access.peers);
+        return configs
+            .map((item) => ({ link: item.vpn, viewPosition: item.viewPosition ?? null }))
+            .filter((entry) => Boolean(entry.link));
     }
 
     public async getAdminSubscriptionPreview(): Promise<TResult<{ document: string }>> {
@@ -837,6 +856,7 @@ export class AwgService {
                 out.push({
                     ...built,
                     hostUuid: host.uuid,
+                    viewPosition: host.viewPosition,
                     remark,
                     nodeUuid: bound.nodeUuid,
                 });

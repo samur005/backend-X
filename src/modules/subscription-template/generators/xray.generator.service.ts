@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 
+import { IOrderedSubscriptionEntry } from '@common/utils/subscription-order/subscription-order.util';
 import { THostMapperOperation } from '@libs/contracts/models';
 
 import { applyHostMapper } from '../host-mapper';
@@ -60,7 +61,18 @@ export class XrayGeneratorService {
     }
 
     public generateLinks(hosts: ResolvedProxyConfig[], isExtendedClient: boolean): string[] {
-        const links: string[] = [];
+        return this.generateLinkEntries(hosts, isExtendedClient).map((entry) => entry.link);
+    }
+
+    /**
+     * Same links as generateLinks, each paired with the viewPosition of the host
+     * that produced it, so sidecar links can be merged into the same order.
+     */
+    public generateLinkEntries(
+        hosts: ResolvedProxyConfig[],
+        isExtendedClient: boolean,
+    ): IOrderedSubscriptionEntry[] {
+        const links: IOrderedSubscriptionEntry[] = [];
 
         for (const host of hosts) {
             if (host.metadata.excludeFromSubscriptionTypes.includes('XRAY_BASE64')) continue;
@@ -71,9 +83,12 @@ export class XrayGeneratorService {
             const link = this.serializeLink(this.applyBase64Mapper(shareLink, host));
 
             if (isExtendedClient && host.clientOverrides.serverDescription) {
-                links.push(`${link}?serverDescription=${host.clientOverrides.serverDescription}`);
+                links.push({
+                    link: `${link}?serverDescription=${host.clientOverrides.serverDescription}`,
+                    viewPosition: host.metadata.viewPosition,
+                });
             } else {
-                links.push(link);
+                links.push({ link, viewPosition: host.metadata.viewPosition });
             }
         }
 

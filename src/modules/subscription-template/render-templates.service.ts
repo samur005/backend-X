@@ -27,6 +27,8 @@ export class RenderTemplatesService {
     public async generateSubscription(params: IGenerateSubscription): Promise<{
         contentType: string;
         subscription: string;
+        /** Resolved hosts in the order they were handed to the generator. */
+        formattedHosts: ResolvedProxyConfig[];
     }> {
         const { srrContext, user, hosts, hostsOverrides, fallbackOptions } = params;
 
@@ -43,6 +45,7 @@ export class RenderTemplatesService {
         switch (srrContext.matchedResponseType) {
             case 'XRAY_BASE64':
                 return {
+                    formattedHosts,
                     subscription: await this.xrayGeneratorService.generateConfig(
                         formattedHosts,
                         SUBSCRIPTION_CONFIG_TYPES['XRAY_BASE64'].isBase64,
@@ -53,6 +56,7 @@ export class RenderTemplatesService {
 
             case 'CLASH':
                 return {
+                    formattedHosts,
                     subscription: await this.clashGeneratorService.generateConfig(
                         formattedHosts,
                         srrContext.overrideTemplateName,
@@ -62,6 +66,7 @@ export class RenderTemplatesService {
 
             case 'MIHOMO':
                 return {
+                    formattedHosts,
                     subscription: await this.mihomoGeneratorService.generateConfig(
                         formattedHosts,
                         false,
@@ -73,6 +78,7 @@ export class RenderTemplatesService {
 
             case 'SINGBOX':
                 return {
+                    formattedHosts,
                     subscription: await this.singBoxGeneratorService.generateConfig(
                         formattedHosts,
                         srrContext.overrideTemplateName,
@@ -82,6 +88,7 @@ export class RenderTemplatesService {
 
             case 'STASH':
                 return {
+                    formattedHosts,
                     subscription: await this.mihomoGeneratorService.generateConfig(
                         formattedHosts,
                         true,
@@ -93,6 +100,7 @@ export class RenderTemplatesService {
 
             case 'XRAY_JSON':
                 return {
+                    formattedHosts,
                     subscription: await this.xrayJsonGeneratorService.generateConfig({
                         hosts: formattedHosts,
                         isExtendedClient: srrContext.isExtendedClient,
@@ -103,7 +111,7 @@ export class RenderTemplatesService {
                 };
 
             default:
-                return { subscription: '', contentType: '' };
+                return { subscription: '', contentType: '', formattedHosts };
         }
     }
 

@@ -10,6 +10,7 @@ import {
     MIERU_INTEGRATION_KEY,
 } from '@common/axios/mieru-node.contract';
 import { fail, ok, TResult } from '@common/types';
+import { IOrderedSubscriptionEntry } from '@common/utils/subscription-order/subscription-order.util';
 import {
     GetMieruCommand,
     GetMieruUserLinkCommand,
@@ -242,6 +243,28 @@ export class MieruService {
     public async getPublicLinksForUser(userId: bigint): Promise<string[]> {
         const views = await this.getPublicLinkViewsForUser(userId);
         return views.map((item) => item.uri);
+    }
+
+    /**
+     * Same links as getPublicLinksForUser, each with the viewPosition of the panel
+     * host it was built from (null for the raw-node fallback), so the subscription
+     * can place them by viewPosition.
+     */
+    public async getPublicLinkEntriesForUser(userId: bigint): Promise<IOrderedSubscriptionEntry[]> {
+        const settings = await this.repository.getOrCreateSettings();
+        if (!settings.enabled) {
+            return [];
+        }
+        const row = await this.ensureSubscriptionAccess(userId);
+        if (!row || !this.userIsActive(row)) {
+            return [];
+        }
+        const inputs = await this.buildUserLinkInputs(settings, row);
+        return inputs.flatMap((input) =>
+            [renderMieruLink(input)]
+                .map((link) => ({ link, viewPosition: input.viewPosition ?? null }))
+                .filter((entry) => Boolean(entry.link)),
+        );
     }
 
     public async getAdminSubscriptionPreview(): Promise<TResult<{ document: string }>> {
@@ -543,7 +566,10 @@ export class MieruService {
             if (!server || !shouldUseMieruHost(server, port) || !row.password) {
                 continue;
             }
-            fromHosts.push(this.toLinkInput(settings, instance, row, server, port, host.remark));
+            fromHosts.push({
+                ...this.toLinkInput(settings, instance, row, server, port, host.remark),
+                viewPosition: host.viewPosition,
+            });
         }
 
         if (hosts.length > 0) {

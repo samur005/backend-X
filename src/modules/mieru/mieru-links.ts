@@ -33,6 +33,11 @@ export interface IMieruLinkInput {
     trafficPattern?: string;
     /** Client-side MultiplexingLevel name, e.g. MULTIPLEXING_HIGH. */
     multiplexing?: string;
+    /**
+     * viewPosition of the panel host this link was built from (hosts.view_position).
+     * null / undefined when the link comes from the raw-node fallback (no host).
+     */
+    viewPosition?: number | null;
 }
 
 type TGoEscapeMode = 'userPassword' | 'host' | 'queryComponent' | 'fragment';

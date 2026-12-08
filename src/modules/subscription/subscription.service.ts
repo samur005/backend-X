@@ -11,6 +11,16 @@ import { fail, ok, TResult } from '@common/types';
 import { prettyBytesUtil } from '@common/utils/bytes/pretty-bytes.util';
 import { hasContent } from '@common/utils/convert-type';
 import { HwidHeaders } from '@common/utils/extract-hwid-headers';
+import {
+    ISidecarSubscriptionBlock,
+    sortSidecarBlocksByViewPosition,
+    placeSidecarBlocksInStructuredSubscription,
+} from '@common/utils/subscription-order/sidecar-blocks.util';
+import { IOrderedSubscriptionEntry } from '@common/utils/subscription-order/subscription-order.util';
+import {
+    encodeBase64SubscriptionLines,
+    mergeSubscriptionEntriesByViewPosition,
+} from '@common/utils/subscription-order/subscription-order.util';
 import { TemplateEngine } from '@common/utils/templates/replace-templates-values';
 import { ERRORS, EVENTS, TSubscriptionTemplateType, USERS_STATUS } from '@libs/contracts/constants';
 import { THwidSettings } from '@libs/contracts/models';
@@ -298,78 +308,46 @@ export class SubscriptionService {
                 hostsOverrides,
             });
 
-            const qwdttLinks = await this.queryBus.execute(
-                new GetQwdttUserLinkQuery(user.response.id),
-            );
-            if (qwdttLinks.length > 0) {
-                subscription.subscription = attachQwdttToRenderedSubscription(
-                    srrContext.matchedResponseType,
-                    subscription.subscription,
-                    qwdttLinks,
-                );
-            }
+            const sidecar = await this.collectSidecarSubscriptionEntries(user.response.id);
 
-            const awgLinks = await this.queryBus.execute(new GetAwgUserLinkQuery(user.response.id));
-            if (awgLinks.length > 0) {
-                subscription.subscription = attachAwgToRenderedSubscription(
-                    srrContext.matchedResponseType,
-                    subscription.subscription,
-                    awgLinks,
-                );
-            }
-
-            const olcrtcLinks = await this.queryBus
-                .execute(new GetOlcrtcUserLinksQuery(user.response.id))
-                .catch((error: unknown) => {
-                    this.logger.warn(`olcrtc links: ${error}`);
-                    return [] as string[];
-                });
-            if (olcrtcLinks.length > 0) {
-                subscription.subscription = attachOlcrtcToRenderedSubscription(
-                    srrContext.matchedResponseType,
-                    subscription.subscription,
-                    olcrtcLinks,
-                );
-            }
-
-            const anytlsLinks = await this.queryBus
-                .execute(new GetAnytlsUserLinkQuery(user.response.id))
-                .catch((error: unknown) => {
-                    this.logger.warn(`anytls links: ${error}`);
-                    return [] as string[];
-                });
-            if (anytlsLinks.length > 0) {
-                subscription.subscription = attachAnytlsToRenderedSubscription(
-                    srrContext.matchedResponseType,
-                    subscription.subscription,
-                    anytlsLinks,
-                );
-            }
-            const mieruLinks = await this.queryBus
-                .execute(new GetMieruUserLinkQuery(user.response.id))
-                .catch((error: unknown) => {
-                    this.logger.warn(`mieru links: ${error}`);
-                    return [] as string[];
-                });
-            if (mieruLinks.length > 0) {
-                subscription.subscription = attachMieruToRenderedSubscription(
-                    srrContext.matchedResponseType,
-                    subscription.subscription,
-                    mieruLinks,
-                );
-            }
-            const naiveLinks = await this.queryBus
-                .execute(new GetNaiveUserLinkQuery(user.response.id))
-                .catch((error: unknown) => {
-                    this.logger.warn(`naive links: ${error}`);
-                    return [] as string[];
-                });
-            if (naiveLinks.length > 0) {
-                subscription.subscription = attachNaiveToRenderedSubscription(
-                    srrContext.matchedResponseType,
-                    subscription.subscription,
-                    naiveLinks,
-                );
+            if (sidecar.some((block) => block.entries.length > 0)) {
+                if (srrContext.matchedResponseType === 'XRAY_BASE64') {
+                    // One list of share links: Xray and sidecar hosts interleaved by
+                    // the viewPosition set in the panel (drag and drop).
+                    const xrayEntries = this.xrayGeneratorService.generateLinkEntries(
+                        subscription.formattedHosts,
+                        srrContext.isExtendedClient,
+                    );
+                    const sidecarEntries = sidecar.flatMap((block) => block.entries);
+                    const merged = mergeSubscriptionEntriesByViewPosition(
+                        xrayEntries,
+                        sidecarEntries,
+                    );
+                    subscription.subscription = encodeBase64SubscriptionLines(
+                        merged.map((entry) => entry.link),
+                    );
+                } else {
+                    // JSON / YAML formats carry sidecar links in separate top-level
+                    // blocks; order those blocks by viewPosition.
+                    const orderedSidecar = sortSidecarBlocksByViewPosition(sidecar);
+                    for (const block of orderedSidecar) {
+                        const links = block.entries.map((entry) => entry.link);
+                        if (links.length === 0) {
+                            continue;
+                        }
+                        subscription.subscription = block.attach(
+                            srrContext.matchedResponseType,
+                            subscription.subscription,
+                            links,
+                        );
+                    }
+                    subscription.subscription = placeSidecarBlocksInStructuredSubscription(
+                        srrContext.matchedResponseType,
+                        subscription.subscription,
+                        orderedSidecar,
+                        subscription.formattedHosts.map((host) => host.metadata.viewPosition),
+                    );
+                }
             }
 
             return new SubscriptionWithConfigResponse({
@@ -990,6 +968,72 @@ export class SubscriptionService {
 
     private resolveSubscriptionUrl(shortUuid: string): string {
         return `https://${this.subPublicDomain}/${shortUuid}`;
+    }
+
+    /**
+     * Links of every sidecar protocol (qWDTT, AWG, olcRTC, AnyTLS, mieru, naive)
+     * for the user, each with the viewPosition of its panel host. A failing
+     * sidecar never breaks the subscription (logged and skipped).
+     */
+    private async collectSidecarSubscriptionEntries(
+        userId: bigint,
+    ): Promise<ISidecarSubscriptionBlock[]> {
+        const safe = async (
+            label: string,
+            load: () => Promise<IOrderedSubscriptionEntry[]>,
+        ): Promise<IOrderedSubscriptionEntry[]> => {
+            try {
+                return await load();
+            } catch (error) {
+                this.logger.warn(`${label} links: ${error}`);
+                return [];
+            }
+        };
+
+        return [
+            {
+                protocol: 'qwdtt',
+                entries: await safe('qwdtt', () =>
+                    this.queryBus.execute(new GetQwdttUserLinkQuery(userId)),
+                ),
+                attach: attachQwdttToRenderedSubscription,
+            },
+            {
+                protocol: 'awg',
+                entries: await safe('awg', () =>
+                    this.queryBus.execute(new GetAwgUserLinkQuery(userId)),
+                ),
+                attach: attachAwgToRenderedSubscription,
+            },
+            {
+                protocol: 'olcrtc',
+                entries: await safe('olcrtc', () =>
+                    this.queryBus.execute(new GetOlcrtcUserLinksQuery(userId)),
+                ),
+                attach: attachOlcrtcToRenderedSubscription,
+            },
+            {
+                protocol: 'anytls',
+                entries: await safe('anytls', () =>
+                    this.queryBus.execute(new GetAnytlsUserLinkQuery(userId)),
+                ),
+                attach: attachAnytlsToRenderedSubscription,
+            },
+            {
+                protocol: 'mieru',
+                entries: await safe('mieru', () =>
+                    this.queryBus.execute(new GetMieruUserLinkQuery(userId)),
+                ),
+                attach: attachMieruToRenderedSubscription,
+            },
+            {
+                protocol: 'naive',
+                entries: await safe('naive', () =>
+                    this.queryBus.execute(new GetNaiveUserLinkQuery(userId)),
+                ),
+                attach: attachNaiveToRenderedSubscription,
+            },
+        ];
     }
 
     private async updateAndReportSubscriptionRequest(args: ISubscriptionRequest): Promise<void> {

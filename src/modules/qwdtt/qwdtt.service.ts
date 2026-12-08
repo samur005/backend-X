@@ -6,6 +6,7 @@ import { AxiosService } from '@common/axios';
 import { INodeConnectionOpts } from '@common/axios/axios.interfaces';
 import { INodeQwdttSyncRequest } from '@common/axios/qwdtt-node.contract';
 import { fail, ok, TResult } from '@common/types';
+import { IOrderedSubscriptionEntry } from '@common/utils/subscription-order/subscription-order.util';
 import {
     CheckQwdttCookiesCommand,
     GenerateQwdttHashCommand,
@@ -294,6 +295,25 @@ export class QwdttService {
         }
         const inputs = await this.buildUserLinkInputs(settings, row);
         return inputs.map((input) => buildClientUri(input)).filter(Boolean);
+    }
+
+    /** Same links as getPublicLinksForUser, with the viewPosition of their panel host. */
+    public async getPublicLinkEntriesForUser(userId: bigint): Promise<IOrderedSubscriptionEntry[]> {
+        const settings = await this.repository.getOrCreateSettings();
+        if (!settings.enabled) {
+            return [];
+        }
+        const row = await this.ensureSubscriptionAccess(userId);
+        if (!row || !this.userIsActive(row)) {
+            return [];
+        }
+        const inputs = await this.buildUserLinkInputs(settings, row);
+        return inputs
+            .map((input) => ({
+                link: buildClientUri(input),
+                viewPosition: input.viewPosition ?? null,
+            }))
+            .filter((entry) => Boolean(entry.link));
     }
 
     public async syncAccessFromSquads(): Promise<void> {
@@ -719,6 +739,7 @@ export class QwdttService {
             }
             const peer = resolved.peer;
             fromHosts.push({
+                viewPosition: host.viewPosition,
                 remark: host.remark,
                 peer,
                 hashes: effectiveHashes(settings.vkHashes),
