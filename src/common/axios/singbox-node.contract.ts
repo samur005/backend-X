@@ -59,7 +59,8 @@ export const SINGBOX_RESERVED_LISTEN_PORTS = {
     naive: 56012,
 } as const;
 
-export const ANYTLS_CERT_SOURCE_VALUES = ['pem', 'files', 'self-signed'] as const;
+/** auto = found on the node by node-X (certbot, acme.sh, Caddy, ...). */
+export const ANYTLS_CERT_SOURCE_VALUES = ['auto', 'pem', 'files', 'self-signed'] as const;
 export type TAnytlsCertSource = (typeof ANYTLS_CERT_SOURCE_VALUES)[number];
 
 export interface INodeSingboxAnytlsUser {
@@ -77,7 +78,7 @@ export interface INodeSingboxAnytlsTls {
     // Node-local paths, used as-is when cert_source is 'files'.
     certificatePath?: string;
     keyPath?: string;
-    // naive cert_source 'auto': node-X finds a certificate on the node for
+    // cert_source 'auto' (naive and AnyTLS): node-X finds a certificate on the node for
     // serverName / autoDomains and never falls back to self-signed.
     auto?: boolean;
     autoDomains?: string[];
@@ -126,6 +127,18 @@ export interface INodeSingboxAnytlsInboundStatus {
     listenPort: number;
     users: number;
     tls: boolean;
+    certificate?: {
+        source: 'auto';
+        certificatePath: string;
+        keyPath: string;
+        domain: string;
+        wildcard: boolean;
+        // node-X >= the AnyTLS/naive auto-SNI change; older nodes omit it.
+        selectedBy?: 'sni' | 'autoDomains' | 'fallback';
+        notAfter: string;
+        subject: string;
+        issuer: string;
+    };
     error?: string;
 }
 
@@ -134,6 +147,18 @@ export interface INodeSingboxNaiveInboundStatus {
     network: TNaiveNetwork;
     users: number;
     tls: boolean;
+    certificate?: {
+        source: 'auto';
+        certificatePath: string;
+        keyPath: string;
+        domain: string;
+        wildcard: boolean;
+        // node-X >= the AnyTLS/naive auto-SNI change; older nodes omit it.
+        selectedBy?: 'sni' | 'autoDomains' | 'fallback';
+        notAfter: string;
+        subject: string;
+        issuer: string;
+    };
     error?: string;
 }
 

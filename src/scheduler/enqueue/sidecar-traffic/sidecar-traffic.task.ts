@@ -3,6 +3,7 @@ import { Cron } from '@nestjs/schedule';
 
 import { AnytlsService } from '@modules/anytls/anytls.service';
 import { MieruService } from '@modules/mieru/mieru.service';
+import { NaiveService } from '@modules/naive/naive.service';
 import { SidecarTrafficService } from '@modules/sidecar-traffic/sidecar-traffic.service';
 
 import { JOBS_INTERVALS } from '../../intervals';
@@ -21,6 +22,7 @@ export class SidecarTrafficTask {
     constructor(
         private readonly anytlsService: AnytlsService,
         private readonly mieruService: MieruService,
+        private readonly naiveService: NaiveService,
         private readonly sidecarTrafficService: SidecarTrafficService,
     ) {}
 
@@ -38,6 +40,16 @@ export class SidecarTrafficTask {
             await this.anytlsService.syncChangedNodes();
         } catch (error) {
             this.logger.warn(`sing-box sync: ${error}`);
+        }
+        try {
+            await this.anytlsService.refreshAutoCertDomains();
+        } catch (error) {
+            this.logger.warn(`anytls auto certificate domain: ${error}`);
+        }
+        try {
+            await this.naiveService.refreshAutoCertDomains();
+        } catch (error) {
+            this.logger.warn(`naive auto certificate domain: ${error}`);
         }
         try {
             await this.mieruService.syncChangedNodes();

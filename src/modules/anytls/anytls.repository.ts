@@ -104,6 +104,14 @@ export class AnytlsRepository {
         });
     }
 
+    /** cert_source=auto: remember the certificate domain node-X reported ('' = none). */
+    public async setAutoCertDomain(nodeUuid: string, domain: string): Promise<void> {
+        await this.prisma.tx.anyTlsInstances.updateMany({
+            where: { nodeUuid, autoCertDomain: { not: domain } },
+            data: { autoCertDomain: domain },
+        });
+    }
+
     public async upsertInstance(
         nodeUuid: string,
         data: Omit<Partial<AnyTlsInstances>, 'uuid' | 'nodeUuid' | 'createdAt' | 'updatedAt'>,

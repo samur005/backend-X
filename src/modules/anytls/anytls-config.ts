@@ -243,3 +243,25 @@ export function validateAnytlsInstance(
     }
     return null;
 }
+
+/**
+ * Host names node-X may match a discovered certificate against (cert_source=auto):
+ * domains only (no IP literals, no ports), lower-case, de-duplicated, in the
+ * given order. Same rules as naive.
+ */
+export function anytlsAutoDomains(candidates: (string | null | undefined)[]): string[] {
+    const out: string[] = [];
+    for (const candidate of candidates) {
+        const host = (candidate ?? '').trim().toLowerCase().replace(/\.$/, '');
+        if (!host || host.includes(':') || host.includes('/') || /^\d+(\.\d+){3}$/.test(host)) {
+            continue;
+        }
+        if (!/^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/.test(host)) {
+            continue;
+        }
+        if (!out.includes(host)) {
+            out.push(host);
+        }
+    }
+    return out;
+}
