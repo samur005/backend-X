@@ -1,0 +1,39 @@
+name: Package subscription palette
+on:
+  push:
+    branches: [build/palette-3.4.11-x.36]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fetch and verify the frontend
+        run: |
+          curl -fLsS --retry 3 --max-time 120 'https://raw.githubusercontent.com/samur005/frontend-X/c144af3b00e74e43c3ef7229a7763036e4f43fc6/palette-frontend.tar.gz' -o palette.tar.gz
+          echo 'aeea8bd5e6a56882a027d224c66e6159686303726ac5f13aca4a2489a706fed8  palette.tar.gz' | sha256sum -c -
+          cat >Dockerfile.palette <<'EOF'
+          FROM ghcr.io/samur005/backend-x@sha256:25072c35fbaccac14a00861d466df29702e89cd0ec79632f752a2ceb43704f2d
+          ADD palette.tar.gz /opt/app/frontend/
+          ENV __RW_METADATA_GIT_FRONTEND_COMMIT=1269796f3cd6cdd093c386f6c8cc4496f065c6f5
+          EOF
+      - name: Verify the assembled frontend and validator
+        run: |
+          docker build --file Dockerfile.palette --tag rwx-palette-smoke .
+          docker run --rm --entrypoint /bin/sh rwx-palette-smoke -ec '
+            cd /opt/app/frontend
+            grep -q "assets/index-DaNhiYN1.js" index.html
+            test -s assets/index-DaNhiYN1.js
+            for f in wasm_exec.js xray.schema.json xray.schema.cn.json singbox.schema.json mihomo.schema.json main.wasm; do test -s "assets/$f"; done
+          '
+      - name: Publish the versioned multi-platform image
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          docker buildx create --use
+          docker buildx build --file Dockerfile.palette --platform linux/amd64,linux/arm64 --tag ghcr.io/samur005/backend-x:3.4.11-x.36-palette --push .
