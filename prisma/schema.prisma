@@ -1,0 +1,1263 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
+// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+generator kysely {
+  provider           = "prisma-kysely"
+  camelCase          = true
+  bigIntTypeOverride = "bigint"
+  jsonTypeOverride   = "object"
+  enumFileName       = "kyselyEnums.ts"
+}
+
+generator json {
+  provider  = "prisma-json-types-generator"
+  namespace = "PrismaJson"
+  allowAny  = false
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+model RemnawaveSettings {
+  id Int @id @default(1)
+
+  /// [PasskeySettings]
+  passkeySettings  Json? @map("passkey_settings")
+  /// [Oauth2Settings]
+  oauth2Settings   Json? @map("oauth2_settings")
+  /// [PasswordAuthSettings]
+  passwordSettings Json? @map("password_settings")
+  /// [BrandingSettings]
+  brandingSettings Json? @map("branding_settings")
+
+  @@map("remnawave_settings")
+}
+
+model Users {
+  id                     BigInt    @id @default(autoincrement()) @map("id")
+  shortUuid              String    @unique @map("short_uuid")
+  username               String    @unique @map("username")
+  /// @kyselyType('ACTIVE' | 'DISABLED' | 'LIMITED' | 'EXPIRED')
+  status                 String    @default("ACTIVE") @map("status") @db.VarChar(10)
+  trafficLimitBytes      BigInt    @default(0) @map("traffic_limit_bytes")
+  /// @kyselyType('NO_RESET' | 'DAY' | 'WEEK' | 'MONTH' | 'MONTH_ROLLING')
+  trafficLimitStrategy   String    @default("NO_RESET") @map("traffic_limit_strategy")
+  expireAt               DateTime  @map("expire_at")
+  lastTrafficResetAt     DateTime? @map("last_traffic_reset_at")
+  subRevokedAt           DateTime? @map("sub_revoked_at")
+  trojanPassword         String    @map("trojan_password")
+  vlessUuid              String    @map("vless_uuid") @db.Uuid
+  ssPassword             String    @map("ss_password")
+  description            String?   @map("description")
+  tag                    String?   @map("tag")
+  telegramId             BigInt?   @map("telegram_id")
+  email                  String?   @map("email")
+  hwidDeviceLimit        Int?      @map("hwid_device_limit")
+  externalSquadUuid      String?   @map("external_squad_uuid") @db.Uuid
+  lastTriggeredThreshold Int       @default(0) @map("last_triggered_threshold")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+
+  nodesUserUsageHistory          NodesUserUsageHistory[]
+  hwidUserDevices                HwidUserDevices[]
+  activeInternalSquads           InternalSquadMembers[]
+  userSubscriptionRequestHistory UserSubscriptionRequestHistory[]
+  userMetas                      UserMeta[]
+  torrentBlockerReports          TorrentBlockerReports[]
+  traffic                        UserTraffic?
+  qwdttAccess                    QwdttUsers?
+  awgPeers                       AwgPeers[]
+  qwdttNodeTraffic               QwdttUserNodeTraffic[]
+  olcrtcPeer                     OlcrtcPeers?
+  olcrtcNodeTraffic              OlcrtcUserNodeTraffic[]
+  anytlsAccess                   AnyTlsUsers?
+  mieruAccess                    MieruUsers?
+  naiveAccess                    NaiveUsers?
+  sidecarNodeTraffic             SidecarUserNodeTraffic[]
+
+  externalSquad ExternalSquads? @relation(fields: [externalSquadUuid], references: [uuid], onDelete: SetNull)
+
+  @@index([expireAt])
+  @@map("users")
+}
+
+model UserTraffic {
+  id BigInt @id @map("id")
+
+  usedTrafficBytes         BigInt @default(0) @map("used_traffic_bytes")
+  lifetimeUsedTrafficBytes BigInt @default(0) @map("lifetime_used_traffic_bytes")
+
+  onlineAt              DateTime? @map("online_at")
+  lastConnectedNodeUuid String?   @map("last_connected_node_uuid") @db.Uuid
+
+  firstConnectedAt DateTime? @map("first_connected_at")
+
+  user              Users  @relation(fields: [id], references: [id], onDelete: Cascade)
+  lastConnectedNode Nodes? @relation(fields: [lastConnectedNodeUuid], references: [uuid], onDelete: SetNull)
+
+  @@map("user_traffic")
+}
+
+model ApiTokens {
+  uuid     String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name     String   @map("name")
+  expireAt DateTime @map("expire_at")
+  scopes   String[] @default(["*"]) @map("scopes")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+
+  @@map("api_tokens")
+}
+
+model Admin {
+  uuid         String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  username     String @unique @map("username")
+  passwordHash String @map("password_hash")
+  role         String @map("role")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+
+  passkeys Passkeys[]
+
+  @@map("admin")
+}
+
+model Passkeys {
+  id              String  @id @map("id") // Base64URL encoded credential ID
+  adminUuid       String  @map("admin_uuid") @db.Uuid
+  publicKey       Bytes   @map("public_key") // Raw bytes of the public key
+  counter         BigInt  @map("counter") // Signature counter
+  deviceType      String  @map("device_type") // 'singleDevice' | 'multiDevice'
+  backedUp        Boolean @map("backed_up")
+  transports      String? @map("transports") // CSV string of transports
+  passkeyProvider String? @map("passkey_provider")
+
+  admin Admin @relation(fields: [adminUuid], references: [uuid], onDelete: Cascade)
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+
+  @@index([id])
+  @@index([adminUuid])
+  @@map("passkeys")
+}
+
+model Keygen {
+  uuid       String  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  privKey    String  @map("priv_key")
+  pubKey     String  @map("pub_key")
+  caCert     String? @map("ca_cert")
+  caKey      String? @map("ca_key")
+  clientCert String? @map("client_cert")
+  clientKey  String? @map("client_key")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+
+  @@map("keygen")
+}
+
+model Nodes {
+  id       BigInt  @unique @default(autoincrement()) @map("id")
+  uuid     String  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name     String  @unique @map("name")
+  address  String  @unique @map("address")
+  port     Int?    @map("port")
+  proxyUrl String? @map("proxy_url")
+
+  activeConfigProfileUuid String? @map("active_config_profile_uuid") @db.Uuid
+  activePluginUuid        String? @map("active_plugin_uuid") @db.Uuid
+
+  isConnected  Boolean @default(false) @map("is_connected")
+  isConnecting Boolean @default(false) @map("is_connecting")
+  isDisabled   Boolean @default(false) @map("is_disabled")
+
+  lastStatusChange  DateTime? @map("last_status_change")
+  lastStatusMessage String?   @map("last_status_message")
+  note              String?   @map("note") @db.VarChar(255)
+
+  consumptionMultiplier     BigInt @default(1000000000) @map("consumption_multiplier")
+  nodeConsumptionMultiplier BigInt @default(1000000000) @map("node_consumption_multiplier")
+
+  isTrafficTrackingActive Boolean @default(false) @map("is_traffic_tracking_active")
+  trafficResetDay         Int?    @default(1) @map("traffic_reset_day")
+  trafficLimitBytes       BigInt? @default(0) @map("traffic_limit_bytes")
+  trafficUsedBytes        BigInt? @default(0) @map("traffic_used_bytes")
+  notifyPercent           Int?    @default(0) @map("notify_percent")
+  /// [NodeIps]
+  ips                     Json    @default("[]") @map("ips")
+
+  providerUuid String? @map("provider_uuid") @db.Uuid
+
+  viewPosition Int      @default(autoincrement()) @map("view_position")
+  countryCode  String   @default("XX") @map("country_code")
+  tags         String[] @default([]) @map("tags")
+
+  integrationUuids String[] @default([]) @map("integration_uuids") @db.Uuid
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+
+  nodesUserUsageHistory        NodesUserUsageHistory[]
+  nodesUsageHistory            NodesUsageHistory[]
+  configProfileInboundsToNodes ConfigProfileInboundsToNodes[]
+  infraBillingNodes            InfraBillingNodes[]
+  hosts                        HostsToNodes[]
+  connectedUsers               UserTraffic[]
+  nodeMetas                    NodeMeta[]
+  torrentBlockerReports        TorrentBlockerReports[]
+  awgInstance                  AwgInstances?
+
+  activeConfigProfile ConfigProfiles? @relation(fields: [activeConfigProfileUuid], references: [uuid], onDelete: SetNull)
+  provider            InfraProviders? @relation(fields: [providerUuid], references: [uuid], onDelete: SetNull)
+  activePlugin        NodePlugin?     @relation(fields: [activePluginUuid], references: [uuid], onDelete: SetNull)
+
+  qwdttUserTraffic QwdttUserNodeTraffic[]
+  olcrtcServer     OlcrtcServers?
+  olcrtcTraffic    OlcrtcUserNodeTraffic[]
+  anytlsInstance   AnyTlsInstances?
+  mieruInstance    MieruInstances?
+  naiveInstance    NaiveInstances?
+  sidecarUserTraffic SidecarUserNodeTraffic[]
+
+  @@index([id])
+  @@map("nodes")
+}
+
+model Integrations {
+  uuid        String  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name        String  @unique @map("name") @db.VarChar(30)
+  description String? @map("description") @db.VarChar(255)
+  config      Json    @map("config")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+
+  @@map("integrations")
+}
+
+model NodesUserUsageHistory {
+  nodeId BigInt @map("node_id")
+  userId BigInt @map("user_id")
+
+  totalBytes BigInt @map("total_bytes")
+
+  createdAt DateTime @default(dbgenerated("CURRENT_DATE")) @map("created_at") @db.Date
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+
+  node Nodes @relation(fields: [nodeId], references: [id], onDelete: Cascade)
+  user Users @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([nodeId, createdAt, userId])
+  @@index([userId, createdAt])
+  @@map("nodes_user_usage_history")
+}
+
+model NodesUsageHistory {
+  nodeUuid      String @map("node_uuid") @db.Uuid
+  downloadBytes BigInt @map("download_bytes")
+  uploadBytes   BigInt @map("upload_bytes")
+  totalBytes    BigInt @map("total_bytes")
+
+  createdAt DateTime @default(dbgenerated("date_trunc('hour'::text, now())")) @map("created_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+
+  node Nodes @relation(fields: [nodeUuid], references: [uuid], onDelete: Cascade)
+
+  @@id([nodeUuid, createdAt])
+  @@index([nodeUuid, createdAt(sort: Desc)])
+  @@map("nodes_usage_history")
+}
+
+model Hosts {
+  uuid                         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  viewPosition                 Int      @default(autoincrement()) @map("view_position")
+  remark                       String   @map("remark") @db.VarChar(100)
+  address                      String   @map("address")
+  port                         Int      @map("port")
+  path                         String?  @map("path")
+  sni                          String?  @map("sni")
+  host                         String?  @map("host")
+  alpn                         String?  @map("alpn") // ENUM: h2, http/1.1, h2,http/1.1 
+  fingerprint                  String?  @map("fingerprint") // ENUM: chrome, firefox, safari, ios, android, edge, 360, qq, random, randomized
+  securityLayer                String   @default("DEFAULT") @map("security_layer") // ENUM: DEFAULT, TLS, NONE
+  xhttpExtraParams             Json?    @map("xhttp_extra_params")
+  muxParams                    Json?    @map("mux_params")
+  sockoptParams                Json?    @map("sockopt_params")
+  finalMask                    Json?    @map("final_mask")
+  isDisabled                   Boolean  @default(false) @map("is_disabled")
+  serverDescription            String?  @map("server_description") @db.VarChar(30)
+  vlessRouteId                 Int?     @map("vless_route_id")
+  pinnedPeerCertSha256         String?  @map("pinned_peer_cert_sha256")
+  verifyPeerCertByName         String?  @map("verify_peer_cert_by_name")
+  shuffleHost                  Boolean  @default(false) @map("shuffle_host")
+  mihomoX25519                 Boolean  @default(false) @map("mihomo_x25519")
+  mihomoIpVersion              String?  @map("mihomo_ip_version") // ENUM: dual, ipv4, ipv6, ipv4-prefer, ipv6-prefer
+  xrayJsonTemplateUuid         String?  @map("xray_json_template_uuid") @db.Uuid
+  keepSniBlank                 Boolean  @default(false) @map("keep_sni_blank")
+  excludeFromSubscriptionTypes String[] @default([]) @map("exclude_from_subscription_types")
+  mapper                       Json     @default("{}") @map("mapper")
+  includeInSrrRules            String[] @default([]) @map("include_in_srr_rules")
+
+  internalSquadsMode String @default("EXCLUDE") @map("internal_squads_mode") // ENUM: EXCLUDE, ALLOW_ONLY
+
+  tags     String[] @default([]) @map("tags")
+  isHidden Boolean  @default(false) @map("is_hidden")
+
+  overrideSniFromAddress Boolean @default(false) @map("override_sni_from_address")
+
+  configProfileUuid        String? @map("config_profile_uuid") @db.Uuid
+  configProfileInboundUuid String? @map("config_profile_inbound_uuid") @db.Uuid
+
+  // qWDTT is not an Xray inbound. A host with this flag is a subscription face
+  // (remark/location + public peer) bound to a node via HostsToNodes.
+  isQwdtt Boolean @default(false) @map("is_qwdtt")
+  // AWG is also not an Xray inbound. Same subscription-face pattern as isQwdtt.
+  // Client private keys must not be stored on the host (they live on awg_peers).
+  isAwg Boolean @default(false) @map("is_awg")
+  // olcRTC is not an Xray inbound either: the host is the subscription face of
+  // the olcrtc server on its one bound node. Per-user keys live on olcrtc_peers.
+  isOlcrtc Boolean @default(false) @map("is_olcrtc")
+  // AnyTLS is a sing-box inbound on the shared node-X sidecar, not an Xray
+  // inbound. Same subscription-face pattern as isQwdtt / isAwg / isOlcrtc.
+  isAnytls Boolean @default(false) @map("is_anytls")
+  // mieru is served by the official mita binary on node-X, its own sidecar.
+  // Same subscription-face pattern as the other sidecar hosts.
+  isMieru  Boolean @default(false) @map("is_mieru")
+  // naive is the second inbound of the official sing-box sidecar on node-X.
+  // Same subscription-face pattern as the other sidecar hosts.
+  isNaive  Boolean @default(false) @map("is_naive")
+
+  configProfileInbounds ConfigProfileInbounds? @relation(fields: [configProfileInboundUuid], references: [uuid], onDelete: SetNull)
+  configProfiles        ConfigProfiles?        @relation(fields: [configProfileUuid], references: [uuid], onDelete: SetNull)
+  xrayJsonTemplate      SubscriptionTemplate?  @relation(fields: [xrayJsonTemplateUuid], references: [uuid], onDelete: SetNull)
+
+  nodes          HostsToNodes[]
+  internalSquads InternalSquadHostLinks[]
+
+  @@map("hosts")
+}
+
+model InternalSquadHostLinks {
+  hostUuid  String @map("host_uuid") @db.Uuid
+  squadUuid String @map("squad_uuid") @db.Uuid
+
+  host  Hosts          @relation(fields: [hostUuid], references: [uuid], onDelete: Cascade)
+  squad InternalSquads @relation(fields: [squadUuid], references: [uuid], onDelete: Cascade)
+
+  @@id([hostUuid, squadUuid])
+  @@map("internal_squad_host_links")
+}
+
+model SubscriptionTemplate {
+  uuid         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  viewPosition Int      @default(autoincrement()) @map("view_position")
+  name         String   @default("Default") @map("name") @db.VarChar(255)
+  tags         String[] @default([]) @map("tags")
+  templateType String   @map("template_type")
+  templateYaml String?  @map("template_yaml")
+  templateJson Json?    @map("template_json")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+
+  externalSquadsTemplates ExternalSquadsTemplates[]
+  hosts                   Hosts[]
+
+  @@unique([templateType, name])
+  @@map("subscription_templates")
+}
+
+model SubscriptionSettings {
+  uuid                        String  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  serveJsonAtBaseSubscription Boolean @default(false) @map("serve_json_at_base_subscription")
+  isShowCustomRemarks         Boolean @default(true) @map("is_show_custom_remarks")
+  customRemarks               Json    @map("custom_remarks")
+  customResponseHeaders       Json?   @map("custom_response_headers")
+  randomizeHosts              Boolean @default(false) @map("randomize_hosts")
+  responseRules               Json?   @map("response_rules")
+  hwidSettings                Json?   @map("hwid_settings")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+
+  @@map("subscription_settings")
+}
+
+model HwidUserDevices {
+  hwid        String  @map("hwid") @db.VarChar(64)
+  userId      BigInt  @map("user_id")
+  platform    String? @map("platform")
+  osVersion   String? @map("os_version")
+  deviceModel String? @map("device_model")
+  userAgent   String? @map("user_agent")
+  requestIp   String? @map("request_ip")
+
+  user Users @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+
+  @@id([hwid, userId])
+  @@index([userId])
+  @@map("hwid_user_devices")
+}
+
+model InternalSquads {
+  uuid         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  viewPosition Int      @default(autoincrement()) @map("view_position")
+  name         String   @unique @map("name")
+  tags         String[] @default([]) @map("tags")
+  includeQwdtt Boolean  @default(false) @map("include_qwdtt")
+  includeAwg   Boolean  @default(false) @map("include_awg")
+  includeOlcrtc Boolean @default(false) @map("include_olcrtc")
+  includeAnytls Boolean @default(false) @map("include_anytls")
+  includeMieru  Boolean @default(false) @map("include_mieru")
+  includeNaive  Boolean @default(false) @map("include_naive")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+
+  internalSquadMembers  InternalSquadMembers[]
+  internalSquadInbounds InternalSquadInbounds[]
+  internalSquadHosts    InternalSquadHostLinks[]
+
+  @@map("internal_squads")
+}
+
+model InternalSquadMembers {
+  internalSquadUuid String @map("internal_squad_uuid") @db.Uuid
+  userId            BigInt @map("user_id")
+
+  internalSquad InternalSquads @relation(fields: [internalSquadUuid], references: [uuid], onDelete: Cascade)
+  user          Users          @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([internalSquadUuid, userId])
+  @@index([internalSquadUuid])
+  @@index([userId])
+  @@map("internal_squad_members")
+}
+
+model InternalSquadInbounds {
+  internalSquadUuid String @map("internal_squad_uuid") @db.Uuid
+  inboundUuid       String @map("inbound_uuid") @db.Uuid
+
+  internalSquad InternalSquads        @relation(fields: [internalSquadUuid], references: [uuid], onDelete: Cascade)
+  inbound       ConfigProfileInbounds @relation(fields: [inboundUuid], references: [uuid], onDelete: Cascade)
+
+  @@id([internalSquadUuid, inboundUuid])
+  @@map("internal_squad_inbounds")
+}
+
+model ConfigProfiles {
+  uuid         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  viewPosition Int      @default(autoincrement()) @map("view_position")
+  name         String   @unique @map("name")
+  tags         String[] @default([]) @map("tags")
+  config       Json     @map("config")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+
+  nodes                 Nodes[]
+  configProfileInbounds ConfigProfileInbounds[]
+  hosts                 Hosts[]
+
+  @@map("config_profiles")
+}
+
+model ConfigProfileInbounds {
+  uuid        String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  profileUuid String @map("profile_uuid") @db.Uuid
+
+  tag      String  @map("tag")
+  type     String  @map("type")
+  network  String? @map("network")
+  security String? @map("security")
+  port     Int?    @map("port")
+
+  rawInbound Json? @map("raw_inbound")
+
+  profile ConfigProfiles @relation(fields: [profileUuid], references: [uuid], onDelete: Cascade)
+
+  hosts                        Hosts[]
+  configProfileInboundsToNodes ConfigProfileInboundsToNodes[]
+  internalSquadInbounds        InternalSquadInbounds[]
+
+  @@unique([tag])
+  @@index([profileUuid, uuid])
+  @@map("config_profile_inbounds")
+}
+
+model ConfigProfileInboundsToNodes {
+  configProfileInboundUuid String @map("config_profile_inbound_uuid") @db.Uuid
+  nodeUuid                 String @map("node_uuid") @db.Uuid
+
+  configProfileInbounds ConfigProfileInbounds @relation(fields: [configProfileInboundUuid], references: [uuid], onDelete: Cascade)
+  node                  Nodes                 @relation(fields: [nodeUuid], references: [uuid], onDelete: Cascade)
+
+  @@id([configProfileInboundUuid, nodeUuid])
+  @@map("config_profile_inbounds_to_nodes")
+}
+
+model InfraProviders {
+  uuid        String  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name        String  @unique @map("name")
+  faviconLink String? @map("favicon_link")
+  loginUrl    String? @map("login_url")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+
+  infraBillingNodes   InfraBillingNodes[]
+  infraBillingHistory InfraBillingHistory[]
+  nodes               Nodes[]
+
+  @@map("infra_providers")
+}
+
+model InfraBillingNodes {
+  uuid     String  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  nodeUuid String? @map("node_uuid") @db.Uuid
+  name     String? @map("name")
+
+  providerUuid String @map("provider_uuid") @db.Uuid
+
+  nextBillingAt DateTime @map("next_billing_at")
+
+  provider InfraProviders @relation(fields: [providerUuid], references: [uuid], onDelete: Cascade)
+  node     Nodes?         @relation(fields: [nodeUuid], references: [uuid], onDelete: Cascade)
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+
+  @@unique([nodeUuid, providerUuid])
+  @@index([nextBillingAt])
+  @@map("infra_billing_nodes")
+}
+
+model InfraBillingHistory {
+  uuid         String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  providerUuid String @map("provider_uuid") @db.Uuid
+
+  amount   Float    @map("amount")
+  billedAt DateTime @map("billed_at")
+
+  provider InfraProviders @relation(fields: [providerUuid], references: [uuid], onDelete: Cascade)
+
+  @@map("infra_billing_history")
+}
+
+model UserSubscriptionRequestHistory {
+  id        BigInt  @id @default(autoincrement())
+  userId    BigInt  @map("user_id")
+  requestIp String? @map("request_ip")
+  userAgent String? @map("user_agent")
+
+  srrRuleName     String? @map("srr_rule_name")
+  srrResponseType String  @default("UNKNOWN") @map("srr_response_type")
+
+  requestAt DateTime @default(now()) @map("request_at")
+
+  user Users @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("user_subscription_request_history")
+}
+
+model HostsToNodes {
+  hostUuid String @map("host_uuid") @db.Uuid
+  nodeUuid String @map("node_uuid") @db.Uuid
+
+  host Hosts @relation(fields: [hostUuid], references: [uuid], onDelete: Cascade)
+  node Nodes @relation(fields: [nodeUuid], references: [uuid], onDelete: Cascade)
+
+  @@id([hostUuid, nodeUuid])
+  @@map("hosts_to_nodes")
+}
+
+model ConfigProfileSnippets {
+  name    String @id @map("name") @db.VarChar(255)
+  snippet Json   @map("snippet")
+
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@map("config_profile_snippets")
+}
+
+model ExternalSquads {
+  uuid                  String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  viewPosition          Int      @default(autoincrement()) @map("view_position")
+  name                  String   @unique @map("name") @db.VarChar(30)
+  tags                  String[] @default([]) @map("tags")
+  subscriptionSettings  Json?    @map("subscription_settings")
+  hostOverrides         Json?    @map("host_overrides")
+  responseHeadersAdd    Json     @default("{}") @map("response_headers_add")
+  responseHeadersRemove String[] @default([]) @map("response_headers_remove")
+
+  hwidSettings  Json? @map("hwid_settings")
+  customRemarks Json? @map("custom_remarks")
+
+  subpageConfigUuid String? @map("subpage_config_uuid") @db.Uuid
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+
+  externalSquadsTemplates ExternalSquadsTemplates[]
+  users                   Users[]
+  subpageConfig           SubscriptionPageConfig?   @relation(fields: [subpageConfigUuid], references: [uuid], onDelete: SetNull)
+
+  @@map("external_squads")
+}
+
+model ExternalSquadsTemplates {
+  externalSquadUuid String @map("external_squad_uuid") @db.Uuid
+  templateUuid      String @map("template_uuid") @db.Uuid
+  templateType      String @map("template_type") // ENUM: XRAY_JSON, MIHOMO, STASH, CLASH, SINGBOX
+
+  externalSquad ExternalSquads       @relation(fields: [externalSquadUuid], references: [uuid], onDelete: Cascade)
+  template      SubscriptionTemplate @relation(fields: [templateUuid], references: [uuid], onDelete: Cascade)
+
+  @@id([externalSquadUuid, templateType])
+  @@map("external_squads_templates")
+}
+
+model SubscriptionPageConfig {
+  uuid         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  viewPosition Int      @default(autoincrement()) @map("view_position")
+  name         String   @unique @map("name") @db.VarChar(30)
+  tags         String[] @default([]) @map("tags")
+  config       Json     @map("config")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+
+  externalSquads ExternalSquads[]
+
+  @@map("subscription_page_config")
+}
+
+model SharedLists {
+  name   String @id @map("name") @db.VarChar(255)
+  config Json   @map("config")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+
+  @@map("shared_lists")
+}
+
+model NodePlugin {
+  uuid         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  viewPosition Int      @default(autoincrement()) @map("view_position")
+  name         String   @map("name") @db.VarChar(255)
+  tags         String[] @default([]) @map("tags")
+  pluginConfig Json     @map("plugin_config")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+
+  nodes Nodes[]
+
+  @@map("node_plugin")
+}
+
+model UserMeta {
+  userId   BigInt @map("user_id")
+  metadata Json   @map("metadata")
+
+  user Users @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId])
+  @@map("user_meta")
+}
+
+model NodeMeta {
+  nodeId   BigInt @map("node_id")
+  metadata Json   @map("metadata")
+
+  node Nodes @relation(fields: [nodeId], references: [id], onDelete: Cascade)
+
+  @@id([nodeId])
+  @@map("node_meta")
+}
+
+model TorrentBlockerReports {
+  id     BigInt @id @default(autoincrement())
+  userId BigInt @map("user_id")
+  nodeId BigInt @map("node_id")
+  report Json   @map("report")
+
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user Users @relation(fields: [userId], references: [id], onDelete: Cascade)
+  node Nodes @relation(fields: [nodeId], references: [id], onDelete: Cascade)
+
+  @@map("torrent_blocker_reports")
+}
+
+model QwdttSettings {
+  id Int @id @default(1)
+
+  enabled Boolean @default(false)
+  remark  String  @default("qWDTT")
+
+  listenAddr   String @default("0.0.0.0:56000") @map("listen_addr")
+  wgPort       Int    @default(56001) @map("wg_port")
+  dns          String @default("8.8.8.8")
+  listenRaw    String @default("0.0.0.0:56003") @map("listen_raw")
+  listenDirect String @default("") @map("listen_direct")
+
+  subHost    String @default("") @map("sub_host")
+  vkHashes   String @default("") @map("vk_hashes")
+  clientPort Int    @default(9000) @map("client_port")
+  workers    Int    @default(16)
+
+  autoVkHash Boolean @default(true) @map("auto_vk_hash")
+
+  // Sidecar owner password, never shown in the UI or share links.
+  mainPassword String @default("") @map("main_password")
+
+  vkCookies String @default("") @map("vk_cookies")
+  /// JSON list of VK calls the panel created (CreatedCall[]).
+  vkCalls   String @default("") @map("vk_calls")
+
+  remoteWdttUrl        String @default("") @map("remote_wdtt_url")
+  remoteWdttCookie     String @default("") @map("remote_wdtt_cookie")
+  remoteWdttCsrfToken  String @default("") @map("remote_wdtt_csrf_token")
+
+  nodeUuids String[] @default([]) @map("node_uuids") @db.Uuid
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+
+  @@map("qwdtt_settings")
+}
+
+model QwdttUsers {
+  userId BigInt @id @map("user_id")
+
+  enabled          Boolean @default(true)
+  grantedManually  Boolean @default(true) @map("granted_manually")
+  password String
+
+  reportedUpBytes   BigInt @default(0) @map("reported_up_bytes")
+  reportedDownBytes BigInt @default(0) @map("reported_down_bytes")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+
+  user Users @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("qwdtt_users")
+}
+
+model AwgSettings {
+  id Int @id @default(1)
+
+  enabled Boolean @default(false)
+  remark  String  @default("AmneziaWG")
+
+  // Global default AmneziaWG generation. Per-instance version may differ.
+  defaultVersion String @default("2.0") @map("default_version")
+
+  dns        String @default("1.1.1.1, 8.8.8.8")
+  keepalive  Int    @default(25)
+  allowedIps String @default("0.0.0.0/0, ::/0") @map("allowed_ips")
+  // 0 = automatic (3s-ui EffectiveMTU).
+  mtu        Int    @default(0)
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+
+  @@map("awg_settings")
+}
+
+// One AmneziaWG server per node in v1. Fields follow 3s-ui wgserver.Config
+// and Obfuscation (samur005/3s-ui, GPL-3.0). Combined work is AGPL-3.0-only.
+model AwgInstances {
+  uuid String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+
+  nodeUuid String @unique @map("node_uuid") @db.Uuid
+
+  listenPort Int    @default(51820) @map("listen_port")
+  listen     String @default("::")
+
+  subnet     String
+  privateKey String @map("private_key")
+  publicKey  String @map("public_key")
+
+  mtu        Int    @default(0)
+  dns        String @default("1.1.1.1, 8.8.8.8")
+  keepalive  Int    @default(25)
+  allowedIps String @default("0.0.0.0/0, ::/0") @map("allowed_ips")
+  endpoint   String @default("")
+  version    String @default("2.0")
+
+  jc   Int @default(0)
+  jmin Int @default(0)
+  jmax Int @default(0)
+  s1   Int @default(0)
+  s2   Int @default(0)
+  s3   Int @default(0)
+  s4   Int @default(0)
+
+  h1 String @default("")
+  h2 String @default("")
+  h3 String @default("")
+  h4 String @default("")
+
+  i1 String @default("")
+  i2 String @default("")
+  i3 String @default("")
+  i4 String @default("")
+  i5 String @default("")
+
+  headerProtectionKey    String @default("") @map("header_protection_key")
+  contentPaddingAddition String @default("") @map("content_padding_addition")
+  rekeyAfterTime         String @default("") @map("rekey_after_time")
+  rekeyTimeout           String @default("") @map("rekey_timeout")
+  rejectAfterTime        String @default("") @map("reject_after_time")
+  keepaliveTimeout       String @default("") @map("keepalive_timeout")
+  maxHandshakeAttempts   String @default("") @map("max_handshake_attempts")
+
+  randomTrailers Boolean @default(false) @map("random_trailers")
+  disableCookies Boolean @default(false) @map("disable_cookies")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+
+  node  Nodes      @relation(fields: [nodeUuid], references: [uuid], onDelete: Cascade)
+  peers AwgPeers[]
+
+  @@map("awg_instances")
+}
+
+// Per-user peer on an instance. Detach keeps the row (bound=false);
+// deleting the user cascades. Client private keys stay here, never on hosts.
+model AwgPeers {
+  uuid String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+
+  instanceUuid String @map("instance_uuid") @db.Uuid
+  userId       BigInt @map("user_id")
+
+  enabled          Boolean @default(true)
+  bound            Boolean @default(true)
+  grantedManually  Boolean @default(true) @map("granted_manually")
+
+  privateKey   String @map("private_key")
+  publicKey    String @map("public_key")
+  presharedKey String @default("") @map("preshared_key")
+  // IPv4 tunnel address without a prefix length, as in 3s-ui WgPeer.
+  address      String
+
+  // Node counter at the previous poll (NULL = first sighting, count nothing).
+  lastRxBytes     BigInt?   @map("last_rx_bytes")
+  lastTxBytes     BigInt?   @map("last_tx_bytes")
+  // Bytes already charged to the user from this peer (display only).
+  reportedRxBytes BigInt    @default(0) @map("reported_rx_bytes")
+  reportedTxBytes BigInt    @default(0) @map("reported_tx_bytes")
+  lastHandshakeAt DateTime? @map("last_handshake_at")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+
+  instance AwgInstances @relation(fields: [instanceUuid], references: [uuid], onDelete: Cascade)
+  user     Users        @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([instanceUuid, userId])
+  @@unique([instanceUuid, address])
+  @@index([userId])
+  @@map("awg_peers")
+}
+
+/// Last cumulative qWDTT counters reported by each node for each user.
+/// Every node keeps its own counters in passwords.json, so the delta has
+/// to be computed per (user, node) pair; a single per-user baseline made
+/// nodes overwrite each other and re-added the whole counter every poll.
+model QwdttUserNodeTraffic {
+  userId    BigInt   @map("user_id")
+  nodeId    BigInt   @map("node_id")
+  upBytes   BigInt   @default(0) @map("up_bytes")
+  downBytes BigInt   @default(0) @map("down_bytes")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+
+  user Users @relation(fields: [userId], references: [id], onDelete: Cascade)
+  node Nodes @relation(fields: [nodeId], references: [id], onDelete: Cascade)
+
+  @@id([userId, nodeId])
+  @@map("qwdtt_user_node_traffic")
+}
+
+/// olcRTC (ghostlane-project/olcrtc, Apache-2.0) global settings, one row.
+model OlcrtcSettings {
+  id                   Int      @id @default(1) @map("id")
+  enabled              Boolean  @default(false) @map("enabled")
+  remark               String   @default("olcRTC") @map("remark")
+  defaultProvider      String   @default("jitsi") @map("default_provider")
+  // Empty = the provider's default transport.
+  defaultTransport     String   @default("") @map("default_transport")
+  autoGenerateRooms    Boolean  @default(true) @map("auto_generate_rooms")
+  defaultJitsiInstance String   @default("meet.mamba.group") @map("default_jitsi_instance")
+  dns                  String   @default("8.8.8.8:53") @map("dns")
+  maxSessionDuration   String   @default("") @map("max_session_duration")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+
+  @@map("olcrtc_settings")
+}
+
+/// One olcRTC server (sidecar) per node.
+model OlcrtcServers {
+  uuid               String  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  nodeUuid           String  @unique @map("node_uuid") @db.Uuid
+  enabled            Boolean @default(true) @map("enabled")
+  provider           String  @default("jitsi") @map("provider")
+  // Empty = the provider's default transport.
+  transport          String  @default("") @map("transport")
+  roomId             String  @default("") @map("room_id")
+  autoGenerateRoom   Boolean @default(true) @map("auto_generate_room")
+  jitsiInstance      String  @default("") @map("jitsi_instance")
+  // auth.token for wbstream / max. Never the VK organizer token (that one is transient).
+  authToken          String  @default("") @map("auth_token")
+  dns                String  @default("") @map("dns")
+  maxSessionDuration String  @default("") @map("max_session_duration")
+  dtlsProfile        String  @default("") @map("dtls_profile")
+  statsPort          Int     @default(18970) @map("stats_port")
+  // { vp8?: {...}, sei?: {...}, video?: {...} } as the node contract names them.
+  transportOptions   Json    @default("{}") @map("transport_options")
+  debug              Boolean @default(false) @map("debug")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+
+  node Nodes @relation(fields: [nodeUuid], references: [uuid], onDelete: Cascade)
+
+  @@map("olcrtc_servers")
+}
+
+/// One 64-hex olcRTC key per user, shared by every olcRTC server.
+model OlcrtcPeers {
+  uuid    String  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId  BigInt  @unique @map("user_id")
+  key     String  @unique @map("key")
+  enabled Boolean @default(true) @map("enabled")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+
+  user Users @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("olcrtc_peers")
+}
+
+/// Last cumulative olcRTC counters each node reported for each user. Every
+/// node's olcrtc process counts on its own, so the baseline is per (user, node):
+/// last_* NULL = not seen yet (count nothing), lower than before = the process
+/// restarted (count from zero). reported_* is what was charged (display only).
+model OlcrtcUserNodeTraffic {
+  userId          BigInt   @map("user_id")
+  nodeId          BigInt   @map("node_id")
+  lastRxBytes     BigInt?  @map("last_rx_bytes")
+  lastTxBytes     BigInt?  @map("last_tx_bytes")
+  reportedRxBytes BigInt   @default(0) @map("reported_rx_bytes")
+  reportedTxBytes BigInt   @default(0) @map("reported_tx_bytes")
+  updatedAt       DateTime @default(now()) @updatedAt @map("updated_at")
+
+  user Users @relation(fields: [userId], references: [id], onDelete: Cascade)
+  node Nodes @relation(fields: [nodeId], references: [id], onDelete: Cascade)
+
+  @@id([userId, nodeId])
+  @@map("olcrtc_user_node_traffic")
+}
+
+/// AnyTLS (sing-box inbound) global settings, one row.
+/// Combined Remnawave X work is AGPL-3.0-only. Field meanings follow
+/// samur005/3s-ui anytls inbound (GPL-3.0) and sing-box AnyTLSInboundOptions.
+/// mieru and naive will reuse the same sing-box sidecar later; they get
+/// their own tables when added, not a second process.
+model AnyTlsSettings {
+  id Int @id @default(1)
+
+  enabled Boolean @default(false)
+  remark  String  @default("AnyTLS")
+
+  defaultListenPort Int @default(56010) @map("default_listen_port")
+  // Newline-joined padding_scheme, same default as sing-box / 3s-ui.
+  paddingScheme String @map("padding_scheme")
+
+  defaultSni      String  @default("") @map("default_sni")
+  defaultAlpn     String  @default("h2,http/1.1") @map("default_alpn")
+  // When true, subscription links include insecure=1 (needed for self-signed).
+  defaultInsecure Boolean @default(false) @map("default_insecure")
+
+  // Optional panel-wide default certificate (PEM). Instances can override.
+  defaultCertificatePem String @default("") @map("default_certificate_pem")
+  defaultKeyPem         String @default("") @map("default_key_pem")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+
+  @@map("anytls_settings")
+}
+
+/// One AnyTLS inbound per node, served by the shared sing-box sidecar.
+model AnyTlsInstances {
+  uuid String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+
+  nodeUuid String @unique @map("node_uuid") @db.Uuid
+
+  listen     String @default("0.0.0.0")
+  listenPort Int    @default(56010) @map("listen_port")
+
+  sni      String  @default("")
+  alpn     String  @default("h2,http/1.1")
+  insecure Boolean @default(false)
+
+  // Cert source: 'auto' (node-X finds a certificate on the node) | 'pem' | 'files' | 'self-signed'
+  certSource       String @default("self-signed") @map("cert_source")
+  certificatePem   String @default("") @map("certificate_pem")
+  keyPem           String @default("") @map("key_pem")
+  certificatePath  String @default("") @map("certificate_path")
+  keyPath          String @default("") @map("key_path")
+
+  // Empty = use the global padding_scheme.
+  paddingScheme String @default("") @map("padding_scheme")
+
+  // Public address override for links. Empty = host address, then node address.
+  endpoint String @default("")
+
+  // cert_source=auto: domain of the certificate node-X reported in its last status.
+  // Used as the link SNI when the listener SNI (and the settings default) is empty.
+  autoCertDomain String @default("") @map("auto_cert_domain")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+
+  node Nodes @relation(fields: [nodeUuid], references: [uuid], onDelete: Cascade)
+
+  @@map("anytls_instances")
+}
+
+/// Per-user AnyTLS password. One password works on every node's inbound
+/// (users-on-one-inbound, like qWDTT, unlike AWG peers).
+model AnyTlsUsers {
+  userId BigInt @id @map("user_id")
+
+  enabled         Boolean @default(true)
+  grantedManually Boolean @default(true) @map("granted_manually")
+  // sing-box AnyTLSUser.Name; defaults to the panel username.
+  name     String @unique
+  password String
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+
+  user Users @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("anytls_users")
+}
+
+/// mieru global settings, one row.
+/// Combined Remnawave X work is AGPL-3.0-only. Field meanings follow
+/// samur005/3s-ui mieru inbound (GPL-3.0) and the official enfein/mieru
+/// mita ServerConfig (GPL-3.0). node-X runs mita as its own sidecar.
+model MieruSettings {
+  id Int @id @default(1)
+
+  enabled Boolean @default(false)
+  remark  String  @default("mieru")
+
+  defaultListenPort   Int     @default(56011) @map("default_listen_port")
+  // 'TCP' | 'UDP'
+  defaultTransport    String  @default("TCP") @map("default_transport")
+  // Client-side multiplexing level for links: '' (client default) or
+  // MULTIPLEXING_OFF / _LOW / _MIDDLE / _HIGH.
+  multiplexing        String  @default("")
+  // mita MTU for UDP egress, 1280-1500. NULL = mita default.
+  mtu                 Int?
+  userHintIsMandatory Boolean @default(false) @map("user_hint_is_mandatory")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+
+  @@map("mieru_settings")
+}
+
+/// One mita listener per node (one port binding).
+model MieruInstances {
+  uuid String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+
+  nodeUuid String @unique @map("node_uuid") @db.Uuid
+
+  listen     String @default("0.0.0.0")
+  listenPort Int    @default(56011) @map("listen_port")
+  // 'TCP' | 'UDP'
+  transport  String @default("TCP")
+
+  // Implicit traffic pattern shared by mita and every link. NULL = none.
+  trafficPatternSeed      Int?    @map("traffic_pattern_seed")
+  trafficPatternUnlockAll Boolean @default(false) @map("traffic_pattern_unlock_all")
+
+  // Public address override for links. Empty = host address, then node address.
+  endpoint String @default("")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+
+  node Nodes @relation(fields: [nodeUuid], references: [uuid], onDelete: Cascade)
+
+  @@map("mieru_instances")
+}
+
+/// Per-user mieru credentials. One name/password works on every node's
+/// listener (users-on-one-listener, like AnyTLS and qWDTT).
+model MieruUsers {
+  userId BigInt @id @map("user_id")
+
+  enabled         Boolean @default(true)
+  grantedManually Boolean @default(true) @map("granted_manually")
+  // mita User.name (max 64 bytes); defaults to the panel username.
+  name            String  @unique
+  // mita User.password (max 64 bytes).
+  password        String
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+
+  user Users @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("mieru_users")
+}
+
+/// naive global settings, one row.
+/// Combined Remnawave X work is AGPL-3.0-only. Field meanings follow
+/// samur005/3s-ui naive inbound (GPL-3.0) and the official sing-box naive
+/// inbound (GPL-3.0-or-later). node-X runs sing-box as its sidecar, in the
+/// same process as AnyTLS.
+model NaiveSettings {
+  id Int @id @default(1)
+
+  enabled Boolean @default(false)
+  remark  String  @default("naive")
+
+  defaultListenPort            Int     @default(56012) @map("default_listen_port")
+  // 'both' (HTTP/2 + HTTP/3 on one port) | 'tcp' (HTTP/2) | 'udp' (HTTP/3, QUIC)
+  defaultNetwork               String  @default("both") @map("default_network")
+  // '' (sing-box default, bbr) | 'bbr' | 'cubic' | 'reno'
+  defaultQuicCongestionControl String  @default("") @map("default_quic_congestion_control")
+  defaultSni                   String  @default("") @map("default_sni")
+  // '' = no ALPN in links and none forced on the listener.
+  defaultAlpn                  String  @default("") @map("default_alpn")
+  defaultInsecure              Boolean @default(false) @map("default_insecure")
+  defaultCertificatePem        String  @default("") @map("default_certificate_pem")
+  defaultKeyPem                String  @default("") @map("default_key_pem")
+  // Subscription links: 'all' (legacy http2:// + h2 + h3) | 'h2' (naive+https) | 'h3' (naive+quic)
+  defaultLinkSelect            String  @default("all") @map("default_link_select")
+  // false = do not emit the legacy http2:// link.
+  defaultIncludeLegacyLink     Boolean @default(true) @map("default_include_legacy_link")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+
+  @@map("naive_settings")
+}
+
+/// One naive inbound per node, inside that node's sing-box sidecar.
+model NaiveInstances {
+  uuid String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+
+  nodeUuid String @unique @map("node_uuid") @db.Uuid
+
+  listen                String @default("0.0.0.0")
+  listenPort            Int    @default(56012) @map("listen_port")
+  // '' = use the settings default.
+  network               String @default("")
+  quicCongestionControl String @default("") @map("quic_congestion_control")
+
+  sni             String  @default("")
+  alpn            String  @default("")
+  insecure        Boolean @default(false)
+  // 'auto' (node-X finds a certificate on the node) | 'pem' | 'files' | 'self-signed'
+  certSource      String  @default("auto") @map("cert_source")
+  certificatePem  String  @default("") @map("certificate_pem")
+  keyPem          String  @default("") @map("key_pem")
+  certificatePath String  @default("") @map("certificate_path")
+  keyPath         String  @default("") @map("key_path")
+
+  // Public address override for links. Empty = host address, then node address.
+  endpoint String @default("")
+
+  // cert_source=auto: domain of the certificate node-X reported in its last status.
+  // Used as the link SNI (peer) when the listener SNI (and the settings default) is empty.
+  autoCertDomain String @default("") @map("auto_cert_domain")
+
+  // Subscription link overrides. '' = use the settings default.
+  // linkSelect: '' | 'all' | 'h2' | 'h3'; includeLegacyLink: '' | 'on' | 'off'.
+  linkSelect        String @default("") @map("link_select")
+  includeLegacyLink String @default("") @map("include_legacy_link")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+
+  node Nodes @relation(fields: [nodeUuid], references: [uuid], onDelete: Cascade)
+
+  @@map("naive_instances")
+}
+
+/// Per-user naive credentials. One username/password works on every node's
+/// inbound (users-on-one-inbound, like AnyTLS and qWDTT).
+model NaiveUsers {
+  userId BigInt @id @map("user_id")
+
+  enabled         Boolean @default(true)
+  grantedManually Boolean @default(true) @map("granted_manually")
+  name            String  @unique
+  password        String
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+
+  user Users @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("naive_users")
+}
+
+/// Per-(protocol, user, node) baseline of the AnyTLS / naive (GET
+/// /node/singbox/traffic, official sing-box V2Ray API stats) and mieru
+/// (GET /node/mieru/traffic, official mita metrics) counters. Same rules as
+/// OlcrtcUserNodeTraffic: last_* NULL = not seen yet (count nothing), lower
+/// than before = the node restarted (count from zero). reported_* is what was
+/// charged (display only). protocol: 'anytls' | 'naive' | 'mieru'.
+/// Combined Remnawave X work is AGPL-3.0-only.
+model SidecarUserNodeTraffic {
+  protocol          String
+  userId            BigInt   @map("user_id")
+  nodeId            BigInt   @map("node_id")
+  lastUpBytes       BigInt?  @map("last_up_bytes")
+  lastDownBytes     BigInt?  @map("last_down_bytes")
+  reportedUpBytes   BigInt   @default(0) @map("reported_up_bytes")
+  reportedDownBytes BigInt   @default(0) @map("reported_down_bytes")
+  updatedAt         DateTime @default(now()) @updatedAt @map("updated_at")
+
+  user Users @relation(fields: [userId], references: [id], onDelete: Cascade)
+  node Nodes @relation(fields: [nodeId], references: [id], onDelete: Cascade)
+
+  @@id([protocol, userId, nodeId])
+  @@index([nodeId, protocol])
+  @@map("sidecar_user_node_traffic")
+}
