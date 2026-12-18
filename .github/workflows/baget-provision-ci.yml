@@ -31,7 +31,7 @@ jobs:
           sha256sum -c <<'HASHES'
           8b2f1c74b30b586afb1676b37ccfeb4ee031582db6158751140ea6641df4c2b2  app.js
           e2843aff3878bec385d9c91b4ef8f9b138615636511e2ed55ea43541455fb62d  processors.js
-          48da22af09be449ec2088b6d38d73a2e29064024f5dc82936b26e7b290122fe2  scheduler.js
+          48da22af09be449ec2088b6d38d73a2e29064024f5dc82935b26e7b290122fe2  scheduler.js
           HASHES
           mkdir -p ../baget-build
           tar --sort=name --mtime=@0 --owner=0 --group=0 -cf - app.js processors.js scheduler.js | gzip -n > ../baget-build/runtime.tar.gz
