@@ -1,0 +1,122 @@
+name: Publish Remnawave X backend 3.4.11-x.36
+on:
+  push:
+    branches: [hotfix/baget-provision-ci]
+    paths: ['.github/workflows/publish-backend-x36.yml']
+permissions:
+  contents: write
+  packages: write
+concurrency: publish-remnawave-x-3.4.11-x.36
+env:
+  VERSION: 3.4.11-x.36
+  IMAGE: ghcr.io/samur005/backend-x
+  BASE: ghcr.io/samur005/backend-x@sha256:25072c35fbaccac14a00861d466df29702e89cd0ec79632f752a2ceb43704f2d
+jobs:
+  publish:
+    if: github.repository == 'samur005/backend-X' && github.ref == 'refs/heads/hotfix/baget-provision-ci'
+    runs-on: ubuntu-latest
+    timeout-minutes: 24
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Verify the base and prepare the source commit
+        run: |
+          set -euo pipefail
+          git fetch origin main
+          test "$(git rev-parse origin/main)" = baeb4bf5f00385e02eef5bc561122556e791e754
+          test -z "$(git ls-remote --tags origin "refs/tags/$VERSION")"
+          if docker buildx imagetools inspect "$IMAGE:$VERSION" >/dev/null 2>&1; then
+            echo "Version already exists"
+            exit 1
+          fi
+          cp patches/baget-provision-ci.patch "$RUNNER_TEMP/rwx.patch"
+          git switch -c release-source "origin/main"
+          git apply --check "$RUNNER_TEMP/rwx.patch"
+          git apply --index "$RUNNER_TEMP/rwx.patch"
+          git diff --cached --check
+          git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -m "Release ${VERSION}: provision new subscriptions asynchronously"
+      - name: Rebuild and compare with the production-tested binaries
+        run: |
+          set -euo pipefail
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD:/src" -w /src node:24.24.0-trixie-slim sh -ec '
+            npm ci --no-audit --no-fund
+            npm run migrate:generate
+            ./node_modules/.bin/tsc --noEmit
+            npm run build
+          '
+          cd dist
+          sha256sum -c <<'HASHES'
+          8b2f1c74b30b586afb1676b37ccfeb4ee031582db6158751140ea6641df4c2b2  app.js
+          e2843aff3878bec385d9c91b4ef8f9b138615636511e2ed55ea43541455fb62d  processors.js
+          48da22af09be449ec2088b6d38d73a2e29064024f5dc82935b26e7b290122fe2  scheduler.js
+          HASHES
+          mkdir -p "$RUNNER_TEMP/release/context"
+          cp app.js processors.js scheduler.js "$RUNNER_TEMP/release/context/"
+          tar --sort=name --mtime=@0 --owner=0 --group=0 -cf - app.js processors.js scheduler.js | gzip -n > "$RUNNER_TEMP/release/runtime-$VERSION.tar.gz"
+      - name: Check both base architectures
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/basecheck"
+          cd "$RUNNER_TEMP/basecheck"
+          for entry in "amd64:1f2c507f5fdc21daf4908f3153113c6a52e2d404e572c9aff3393f1d275b04d5" "arm64:ba8a91170208485959fdc1c9736da97875e241a180f9c6fe8cd103f1321f7b07"; do
+            arch="${entry%%:*}"
+            base="$IMAGE@sha256:${entry#*:}"
+            docker pull --platform "linux/$arch" "$base"
+            c=$(docker create --platform "linux/$arch" "$base")
+            for f in app.js processors.js scheduler.js; do docker cp "$c:/opt/app/dist/$f" .; done
+            docker rm "$c" >/dev/null
+            sha256sum -c <<'HASHES'
+          84bcd9ac82bd5b66e522e4a54ec47d5897ed93247c5eda9425f23df322a31dd9  app.js
+          b6db6a48216b44f1f268af18d79fd6ef0ee861e3650489aa0c39a0ce3e670  processors.js
+          94935859a1646b00040b3824d86ea35964c3708633e114cf52b626063ff35571  scheduler.js
+          HASHES
+          done
+      - name: Build and verify the versioned Docker image
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          release="$RUNNER_TEMP/release"
+          printf 'FROM %s\nCOPY app.js processors.js scheduler.js /opt/app/dist/\n' "$BASE" > "$release/context/Dockerfile"
+          docker build --network=none --label "org.opencontainers.image.version=$VERSION" --label "org.opencontainers.image.revision=$(git rev-parse HEAD)" --label "org.opencontainers.image.source=https://github.com/samur005/backend-X" -t "$IMAGE:$VERSION" "$release/context"
+          c=$(docker create "$IMAGE:$VERSION")
+          mkdir -p "$RUNNER_TEMP/imagecheck"
+          for f in app.js processors.js scheduler.js; do
+            docker cp "$c:/opt/app/dist/$f" "$RUNNER_TEMP/imagecheck/"
+            cmp "$release/context/$f" "$RUNNER_TEMP/imagecheck/$f"
+          done
+          docker rm "$c" >/dev/null
+          if printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin &&
+             docker buildx create --name rwx-release --use --driver docker-container &&
+             docker buildx build --platform linux/amd64,linux/arm64 --push --tag "$IMAGE:$VERSION" --label "org.opencontainers.image.version=$VERSION" --label "org.opencontainers.image.revision=$(git rev-parse HEAD)" --label "org.opencontainers.image.source=https://github.com/samur005/backend-X" "$release/context"; then
+            docker buildx imagetools inspect --raw "$IMAGE:$VERSION" | jq -e '[.manifests[].platform.architecture] | contains(["amd64","arm64"])'
+            printf 'Docker (amd64 и arm64): `%s:%s`\n' "$IMAGE" "$VERSION" > "$release/install.md"
+          else
+            docker save "$IMAGE:$VERSION" | gzip -n -1 > "$release/image-$VERSION-linux-amd64.tar.gz"
+            printf 'Образ amd64 приложен к релизу. Импорт: `docker load -i image-%s-linux-amd64.tar.gz`.\n' "$VERSION" > "$release/install.md"
+          fi
+      - name: Publish source and GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          release="$RUNNER_TEMP/release"
+          auth="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          echo "::add-mask::$auth"
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" push origin HEAD:refs/heads/main
+          cat >"$release/notes.md" <<'NOTES'
+          ### Быстрая выдача новых подписок
+
+          - Панель возвращает данные созданной подписки, не дожидаясь синхронизации со всеми нодами.
+          - Синхронизация qWDTT, AmneziaWG, AnyTLS, Mieru, Naive и olcRTC выполняется в фоновой очереди с повторными попытками.
+          - База данных, схема API, продление и отзыв подписок не требуют изменений. Ссылка выдаётся раньше, чем завершается фоновая настройка всех протоколов.
+          - Не требуется обновлять ноды. Обновляется только образ бэкенда; перед обновлением рекомендуется сохранить резервную копию.
+          NOTES
+          printf '\n' >>"$release/notes.md"
+          cat "$release/install.md" >>"$release/notes.md"
+          cd "$release"
+          sha256sum ./*.tar.gz > SHA256SUMS.txt
+          gh release create "$VERSION" ./*.tar.gz SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$(git -C "$GITHUB_WORKSPACE" rev-parse HEAD)" --title "Remnawave X backend $VERSION" --notes-file notes.md --latest
+          gh release view "$VERSION" --repo "$GITHUB_REPOSITORY" --json url,isDraft,tagName,assets
