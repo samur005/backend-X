@@ -1,4 +1,5 @@
 export const USERS_JOB_NAMES = {
+    PROVISION_ACCESS: 'provisionAccess',
     RESET_MANY_USERS_TRAFFIC: 'resetManyUsersTraffic',
     REVOKE_MANY_USERS_SUBSCRIPTION: 'revokeManyUsersSubscription',
     UPDATE_MANY_USERS: 'updateManyUsers',

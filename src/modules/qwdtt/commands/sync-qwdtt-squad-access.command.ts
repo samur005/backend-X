@@ -4,7 +4,7 @@ import { Command, CommandHandler, ICommandHandler } from '@nestjs/cqrs';
 import { QwdttService } from '../qwdtt.service';
 
 export class SyncQwdttSquadAccessCommand extends Command<void> {
-    constructor() {
+    constructor(public readonly requireNodeSuccess = false) {
         super();
     }
 }
@@ -15,9 +15,9 @@ export class SyncQwdttSquadAccessHandler implements ICommandHandler<SyncQwdttSqu
 
     constructor(private readonly qwdttService: QwdttService) {}
 
-    async execute(): Promise<void> {
+    async execute(command: SyncQwdttSquadAccessCommand): Promise<void> {
         try {
-            await this.qwdttService.syncAccessFromSquads();
+            await this.qwdttService.syncAccessFromSquads(command.requireNodeSuccess);
         } catch (error) {
             this.logger.error(error);
             throw error;

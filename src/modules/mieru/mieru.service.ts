@@ -299,7 +299,7 @@ export class MieruService {
         }
     }
 
-    public async syncAccessFromSquads(): Promise<void> {
+    public async syncAccessFromSquads(requireNodeSuccess = false): Promise<void> {
         const squadUserIds = await this.repository.listUserIdsInMieruSquads();
         const squadSet = new Set(squadUserIds.map((id) => id.toString()));
         const autoGranted = await this.repository.listAutoGrantedUsers();
@@ -341,7 +341,16 @@ export class MieruService {
             }
         }
 
-        await this.syncAssignedNodes();
+        const results = await this.syncAssignedNodes();
+        if (
+            requireNodeSuccess &&
+            results.some(
+                (result) =>
+                    result.error !== 'node is disabled' && (result.unreachable || result.error),
+            )
+        ) {
+            throw new Error('mieru synchronization failed on one or more enabled nodes');
+        }
     }
 
     public async getNodePayload(nodeUuid: string): Promise<INodeMieruSyncRequest | null> {

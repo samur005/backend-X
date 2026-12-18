@@ -4,7 +4,7 @@ import { Command, CommandHandler, ICommandHandler } from '@nestjs/cqrs';
 import { AwgService } from '../awg.service';
 
 export class SyncAwgSquadAccessCommand extends Command<void> {
-    constructor() {
+    constructor(public readonly requireNodeSuccess = false) {
         super();
     }
 }
@@ -15,9 +15,9 @@ export class SyncAwgSquadAccessHandler implements ICommandHandler<SyncAwgSquadAc
 
     constructor(private readonly awgService: AwgService) {}
 
-    async execute(): Promise<void> {
+    async execute(command: SyncAwgSquadAccessCommand): Promise<void> {
         try {
-            await this.awgService.syncAccessFromSquads();
+            await this.awgService.syncAccessFromSquads(command.requireNodeSuccess);
         } catch (error) {
             this.logger.error(error);
             throw error;

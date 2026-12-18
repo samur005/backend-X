@@ -328,7 +328,7 @@ export class AnytlsService {
         }
     }
 
-    public async syncAccessFromSquads(): Promise<void> {
+    public async syncAccessFromSquads(requireNodeSuccess = false): Promise<void> {
         const squadUserIds = await this.repository.listUserIdsInAnytlsSquads();
         const squadSet = new Set(squadUserIds.map((id) => id.toString()));
         const autoGranted = await this.repository.listAutoGrantedUsers();
@@ -370,7 +370,16 @@ export class AnytlsService {
             }
         }
 
-        await this.syncAssignedNodes();
+        const results = await this.syncAssignedNodes();
+        if (
+            requireNodeSuccess &&
+            results.some(
+                (result) =>
+                    result.error !== 'node is disabled' && (result.unreachable || result.error),
+            )
+        ) {
+            throw new Error('anytls synchronization failed on one or more enabled nodes');
+        }
     }
 
     /**

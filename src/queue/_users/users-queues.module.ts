@@ -12,9 +12,11 @@ import {
     UpdateUsersUsageQueueProcessor,
     UserEventsQueueProcessor,
 } from './processors';
+import { ProvisionAccessQueueProcessor } from './processors/provision-access.processor';
 import { UsersQueuesService } from './users-queues.service';
 
 const queues = [
+    { name: QUEUES_NAMES.USERS.PROVISION_ACCESS, processor: ProvisionAccessQueueProcessor },
     { name: QUEUES_NAMES.USERS.MODIFY_MANY, processor: UsersModifyManyQueueProcessor },
     {
         name: QUEUES_NAMES.USERS.SERIAL_OPERATIONS,

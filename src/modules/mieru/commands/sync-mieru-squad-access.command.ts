@@ -4,7 +4,7 @@ import { Command, CommandHandler, ICommandHandler } from '@nestjs/cqrs';
 import { MieruService } from '../mieru.service';
 
 export class SyncMieruSquadAccessCommand extends Command<void> {
-    constructor() {
+    constructor(public readonly requireNodeSuccess = false) {
         super();
     }
 }
@@ -15,9 +15,9 @@ export class SyncMieruSquadAccessHandler implements ICommandHandler<SyncMieruSqu
 
     constructor(private readonly mieruService: MieruService) {}
 
-    async execute(): Promise<void> {
+    async execute(command: SyncMieruSquadAccessCommand): Promise<void> {
         try {
-            await this.mieruService.syncAccessFromSquads();
+            await this.mieruService.syncAccessFromSquads(command.requireNodeSuccess);
         } catch (error) {
             this.logger.error(error);
             throw error;

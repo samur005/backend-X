@@ -12,6 +12,7 @@ import { BulkAllUpdateUsersBodyDto, BulkUpdateUsersBodyDto } from '@modules/user
 
 import { QUEUES_NAMES } from '@queue/queue.enum';
 
+import { ACCESS_PROTOCOLS } from './constants/access-protocols.constant';
 import { USERS_JOB_NAMES } from './constants/users-job-name.constant';
 import {
     IAddUserSubscriptionRequestHistoryPayload,
@@ -30,6 +31,8 @@ export class UsersQueuesService implements OnApplicationBootstrap {
         @InjectQueue(QUEUES_NAMES.USERS.MODIFY_MANY) private readonly modifyManyUsersQueue: Queue,
         @InjectQueue(QUEUES_NAMES.USERS.SERIAL_OPERATIONS)
         private readonly serialUsersOperationsQueue: Queue,
+        @InjectQueue(QUEUES_NAMES.USERS.PROVISION_ACCESS)
+        private readonly provisionAccessQueue: Queue,
         @InjectQueue(QUEUES_NAMES.USERS.SUBSCRIPTION_REQUESTS)
         private readonly subscriptionRequestsQueue: Queue,
         @InjectQueue(QUEUES_NAMES.USERS.RESET_USER_TRAFFIC)
@@ -46,6 +49,7 @@ export class UsersQueuesService implements OnApplicationBootstrap {
         return {
             modifyManyUsers: this.modifyManyUsersQueue,
             serialUsersOperations: this.serialUsersOperationsQueue,
+            provisionAccess: this.provisionAccessQueue,
             subscriptionRequests: this.subscriptionRequestsQueue,
             resetUserTraffic: this.resetUserTrafficQueue,
             usersWatchdog: this.usersWatchdogQueue,
@@ -67,10 +71,27 @@ export class UsersQueuesService implements OnApplicationBootstrap {
         this.logger.log(`${Object.values(this.queues).length} queues are connected.`);
 
         await this.serialUsersOperationsQueue.setGlobalConcurrency(1);
+        await this.provisionAccessQueue.setGlobalConcurrency(1);
         await this.resetUserTrafficQueue.setGlobalConcurrency(1);
         await this.usersWatchdogQueue.setGlobalConcurrency(2);
 
         await this.updateUsersUsageQueue.setGlobalConcurrency(5); // TODO: carefully
+    }
+
+    public async provisionProtocolAccess() {
+        // Each job reconciles current state for all users of one protocol.
+        // Changes arriving while a job runs must get a follow-up pass.
+        return this.provisionAccessQueue.addBulk(
+            ACCESS_PROTOCOLS.map((protocol) => ({
+                name: USERS_JOB_NAMES.PROVISION_ACCESS,
+                data: { protocol },
+                opts: {
+                    attempts: 5,
+                    backoff: { type: 'exponential', delay: 5000 },
+                    deduplication: { id: protocol, keepLastIfActive: true },
+                },
+            })),
+        );
     }
 
     public async resetUsersTraffic(payload: Record<string, string>) {

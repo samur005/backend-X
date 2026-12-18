@@ -487,9 +487,18 @@ export class AwgService {
      * Squad access (SyncAwgSquadAccessCommand)
      */
 
-    public async syncAccessFromSquads(): Promise<void> {
+    public async syncAccessFromSquads(requireNodeSuccess = false): Promise<void> {
         await this.provisionAllAccess();
-        await this.syncAssignedNodes();
+        const results = await this.syncAssignedNodes();
+        if (
+            requireNodeSuccess &&
+            results.some(
+                (result) =>
+                    result.error !== 'node is disabled' && (result.unreachable || result.error),
+            )
+        ) {
+            throw new Error('awg synchronization failed on one or more enabled nodes');
+        }
     }
 
     /*

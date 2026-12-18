@@ -5,7 +5,7 @@ import { OlcrtcService } from '../olcrtc.service';
 
 /** Users were created or changed: give new users keys, push nodes in the background. */
 export class SyncOlcrtcUsersCommand extends Command<void> {
-    constructor() {
+    constructor(public readonly requireNodeSuccess = false) {
         super();
     }
 }
@@ -16,9 +16,9 @@ export class SyncOlcrtcUsersHandler implements ICommandHandler<SyncOlcrtcUsersCo
 
     constructor(private readonly olcrtcService: OlcrtcService) {}
 
-    async execute(): Promise<void> {
+    async execute(command: SyncOlcrtcUsersCommand): Promise<void> {
         try {
-            await this.olcrtcService.onUsersChanged();
+            await this.olcrtcService.onUsersChanged(command.requireNodeSuccess);
         } catch (error) {
             this.logger.error(error);
             throw error;

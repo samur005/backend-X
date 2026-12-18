@@ -479,13 +479,17 @@ export class OlcrtcService {
     }
 
     /** Users were created/updated (users.service hook): keys now, node push in background. */
-    public async onUsersChanged(): Promise<void> {
+    public async onUsersChanged(requireNodeSuccess = false): Promise<void> {
         const settings = await this.repository.getOrCreateSettings();
         if (!settings.enabled) {
             return;
         }
-        await this.provisionMissingKeys();
-        this.syncInBackground();
+        if (requireNodeSuccess) {
+            await this.syncChangedNodes(true);
+        } else {
+            await this.provisionMissingKeys();
+            this.syncInBackground();
+        }
     }
 
     /*
@@ -592,13 +596,14 @@ export class OlcrtcService {
     }
 
     /** Cron: new users get keys, nodes whose payload changed get pushed. */
-    public async syncChangedNodes(): Promise<number> {
+    public async syncChangedNodes(requireNodeSuccess = false): Promise<number> {
         const settings = await this.repository.getOrCreateSettings();
         if (settings.enabled) {
             await this.provisionMissingKeys();
         }
         const servers = await this.repository.listServers();
         let pushed = 0;
+        let failed = false;
         for (const server of servers) {
             if (server.node.isDisabled) {
                 continue;
@@ -607,8 +612,14 @@ export class OlcrtcService {
             if (this.lastSynced.get(server.nodeUuid) === olcrtcPayloadFingerprint(payload)) {
                 continue;
             }
-            await this.syncServer(server, payload);
+            const result = await this.syncServer(server, payload);
+            if (!result.ok) {
+                failed = true;
+            }
             pushed++;
+        }
+        if (requireNodeSuccess && failed) {
+            throw new Error('olcRTC synchronization failed on one or more enabled nodes');
         }
         return pushed;
     }

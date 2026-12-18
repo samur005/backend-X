@@ -142,7 +142,16 @@ export class UsersService {
                 }),
             );
 
-            await this.syncQwdttSquadAccess();
+            try {
+                await this.usersQueuesService.provisionProtocolAccess();
+            } catch (error) {
+                // The user is committed. Never report a failed purchase for a queue failure.
+                this.logger.error(
+                    'Could not enqueue protocol access; synchronizing inline.',
+                    error,
+                );
+                await this.syncQwdttSquadAccess();
+            }
 
             return ok(user);
         } catch (error) {

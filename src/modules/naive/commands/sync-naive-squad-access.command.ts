@@ -4,7 +4,7 @@ import { Command, CommandHandler, ICommandHandler } from '@nestjs/cqrs';
 import { NaiveService } from '../naive.service';
 
 export class SyncNaiveSquadAccessCommand extends Command<void> {
-    constructor() {
+    constructor(public readonly requireNodeSuccess = false) {
         super();
     }
 }
@@ -15,9 +15,9 @@ export class SyncNaiveSquadAccessHandler implements ICommandHandler<SyncNaiveSqu
 
     constructor(private readonly naiveService: NaiveService) {}
 
-    async execute(): Promise<void> {
+    async execute(command: SyncNaiveSquadAccessCommand): Promise<void> {
         try {
-            await this.naiveService.syncAccessFromSquads();
+            await this.naiveService.syncAccessFromSquads(command.requireNodeSuccess);
         } catch (error) {
             this.logger.error(error);
             throw error;

@@ -4,7 +4,7 @@ import { Command, CommandHandler, ICommandHandler } from '@nestjs/cqrs';
 import { AnytlsService } from '../anytls.service';
 
 export class SyncAnytlsSquadAccessCommand extends Command<void> {
-    constructor() {
+    constructor(public readonly requireNodeSuccess = false) {
         super();
     }
 }
@@ -15,9 +15,9 @@ export class SyncAnytlsSquadAccessHandler implements ICommandHandler<SyncAnytlsS
 
     constructor(private readonly anytlsService: AnytlsService) {}
 
-    async execute(): Promise<void> {
+    async execute(command: SyncAnytlsSquadAccessCommand): Promise<void> {
         try {
-            await this.anytlsService.syncAccessFromSquads();
+            await this.anytlsService.syncAccessFromSquads(command.requireNodeSuccess);
         } catch (error) {
             this.logger.error(error);
             throw error;

@@ -36,9 +36,9 @@ import {
     withPeerHost,
 } from './qwdtt-links';
 import { createHashViaRemotePanel } from './qwdtt-remote';
+import { qwdttCounterDelta } from './qwdtt-traffic';
 import { ICreatedCall, QwdttVkClient, VkTransportError } from './qwdtt-vk';
 import { QwdttRepository, QwdttUserWithProfile } from './qwdtt.repository';
-import { qwdttCounterDelta } from './qwdtt-traffic';
 
 const MISSING_HASHES_LOG_INTERVAL_MS = 10 * 60 * 1000;
 const DEAD_THRESHOLD = 2;
@@ -316,7 +316,7 @@ export class QwdttService {
             .filter((entry) => Boolean(entry.link));
     }
 
-    public async syncAccessFromSquads(): Promise<void> {
+    public async syncAccessFromSquads(requireNodeSuccess = false): Promise<void> {
         const squadUserIds = await this.repository.listUserIdsInQwdttSquads();
         const squadSet = new Set(squadUserIds.map((id) => id.toString()));
         const autoGranted = await this.repository.listAutoGrantedUsers();
@@ -350,7 +350,16 @@ export class QwdttService {
             }
         }
 
-        await this.syncAssignedNodes();
+        const results = await this.syncAssignedNodes();
+        if (
+            requireNodeSuccess &&
+            results.some(
+                (result) =>
+                    result.error !== 'node is disabled' && (result.unreachable || result.error),
+            )
+        ) {
+            throw new Error('qwdtt synchronization failed on one or more enabled nodes');
+        }
     }
 
     private async userIsInQwdttSquad(userId: bigint): Promise<boolean> {
@@ -573,7 +582,12 @@ export class QwdttService {
                     await this.repository.addNodeUserUsage(node.id, row.userId, delta);
                 }
                 if (!prev || prev.up !== cur.up || prev.down !== cur.down) {
-                    await this.repository.setNodeTrafficBaseline(row.userId, node.id, cur.up, cur.down);
+                    await this.repository.setNodeTrafficBaseline(
+                        row.userId,
+                        node.id,
+                        cur.up,
+                        cur.down,
+                    );
                     changedUsers.add(row.userId);
                 }
             }
