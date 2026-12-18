@@ -1,0 +1,560 @@
+diff --git a/src/modules/anytls/anytls.service.ts b/src/modules/anytls/anytls.service.ts
+index 6fc7eb1..92ff4d7 100644
+--- a/src/modules/anytls/anytls.service.ts
++++ b/src/modules/anytls/anytls.service.ts
+@@ -328,7 +328,7 @@ export class AnytlsService {
+         }
+     }
+ 
+-    public async syncAccessFromSquads(): Promise<void> {
++    public async syncAccessFromSquads(requireNodeSuccess = false): Promise<void> {
+         const squadUserIds = await this.repository.listUserIdsInAnytlsSquads();
+         const squadSet = new Set(squadUserIds.map((id) => id.toString()));
+         const autoGranted = await this.repository.listAutoGrantedUsers();
+@@ -370,7 +370,16 @@ export class AnytlsService {
+             }
+         }
+ 
+-        await this.syncAssignedNodes();
++        const results = await this.syncAssignedNodes();
++        if (
++            requireNodeSuccess &&
++            results.some(
++                (result) =>
++                    result.error !== 'node is disabled' && (result.unreachable || result.error),
++            )
++        ) {
++            throw new Error('anytls synchronization failed on one or more enabled nodes');
++        }
+     }
+ 
+     /**
+diff --git a/src/modules/anytls/commands/sync-anytls-squad-access.command.ts b/src/modules/anytls/commands/sync-anytls-squad-access.command.ts
+index 7086a5b..8b32134 100644
+--- a/src/modules/anytls/commands/sync-anytls-squad-access.command.ts
++++ b/src/modules/anytls/commands/sync-anytls-squad-access.command.ts
+@@ -4,7 +4,7 @@ import { Command, CommandHandler, ICommandHandler } from '@nestjs/cqrs';
+ import { AnytlsService } from '../anytls.service';
+ 
+ export class SyncAnytlsSquadAccessCommand extends Command<void> {
+-    constructor() {
++    constructor(public readonly requireNodeSuccess = false) {
+         super();
+     }
+ }
+@@ -15,9 +15,9 @@ export class SyncAnytlsSquadAccessHandler implements ICommandHandler<SyncAnytlsS
+ 
+     constructor(private readonly anytlsService: AnytlsService) {}
+ 
+-    async execute(): Promise<void> {
++    async execute(command: SyncAnytlsSquadAccessCommand): Promise<void> {
+         try {
+-            await this.anytlsService.syncAccessFromSquads();
++            await this.anytlsService.syncAccessFromSquads(command.requireNodeSuccess);
+         } catch (error) {
+             this.logger.error(error);
+             throw error;
+diff --git a/src/modules/awg/awg.service.ts b/src/modules/awg/awg.service.ts
+index 7394bbc..36c2b3f 100644
+--- a/src/modules/awg/awg.service.ts
++++ b/src/modules/awg/awg.service.ts
+@@ -487,9 +487,18 @@ export class AwgService {
+      * Squad access (SyncAwgSquadAccessCommand)
+      */
+ 
+-    public async syncAccessFromSquads(): Promise<void> {
++    public async syncAccessFromSquads(requireNodeSuccess = false): Promise<void> {
+         await this.provisionAllAccess();
+-        await this.syncAssignedNodes();
++        const results = await this.syncAssignedNodes();
++        if (
++            requireNodeSuccess &&
++            results.some(
++                (result) =>
++                    result.error !== 'node is disabled' && (result.unreachable || result.error),
++            )
++        ) {
++            throw new Error('awg synchronization failed on one or more enabled nodes');
++        }
+     }
+ 
+     /*
+diff --git a/src/modules/awg/commands/sync-awg-squad-access.command.ts b/src/modules/awg/commands/sync-awg-squad-access.command.ts
+index 007d8fc..3fb1e93 100644
+--- a/src/modules/awg/commands/sync-awg-squad-access.command.ts
++++ b/src/modules/awg/commands/sync-awg-squad-access.command.ts
+@@ -4,7 +4,7 @@ import { Command, CommandHandler, ICommandHandler } from '@nestjs/cqrs';
+ import { AwgService } from '../awg.service';
+ 
+ export class SyncAwgSquadAccessCommand extends Command<void> {
+-    constructor() {
++    constructor(public readonly requireNodeSuccess = false) {
+         super();
+     }
+ }
+@@ -15,9 +15,9 @@ export class SyncAwgSquadAccessHandler implements ICommandHandler<SyncAwgSquadAc
+ 
+     constructor(private readonly awgService: AwgService) {}
+ 
+-    async execute(): Promise<void> {
++    async execute(command: SyncAwgSquadAccessCommand): Promise<void> {
+         try {
+-            await this.awgService.syncAccessFromSquads();
++            await this.awgService.syncAccessFromSquads(command.requireNodeSuccess);
+         } catch (error) {
+             this.logger.error(error);
+             throw error;
+diff --git a/src/modules/mieru/commands/sync-mieru-squad-access.command.ts b/src/modules/mieru/commands/sync-mieru-squad-access.command.ts
+index 1b54052..b331826 100644
+--- a/src/modules/mieru/commands/sync-mieru-squad-access.command.ts
++++ b/src/modules/mieru/commands/sync-mieru-squad-access.command.ts
+@@ -4,7 +4,7 @@ import { Command, CommandHandler, ICommandHandler } from '@nestjs/cqrs';
+ import { MieruService } from '../mieru.service';
+ 
+ export class SyncMieruSquadAccessCommand extends Command<void> {
+-    constructor() {
++    constructor(public readonly requireNodeSuccess = false) {
+         super();
+     }
+ }
+@@ -15,9 +15,9 @@ export class SyncMieruSquadAccessHandler implements ICommandHandler<SyncMieruSqu
+ 
+     constructor(private readonly mieruService: MieruService) {}
+ 
+-    async execute(): Promise<void> {
++    async execute(command: SyncMieruSquadAccessCommand): Promise<void> {
+         try {
+-            await this.mieruService.syncAccessFromSquads();
++            await this.mieruService.syncAccessFromSquads(command.requireNodeSuccess);
+         } catch (error) {
+             this.logger.error(error);
+             throw error;
+diff --git a/src/modules/mieru/mieru.service.ts b/src/modules/mieru/mieru.service.ts
+index 4a90118..5c03e6a 100644
+--- a/src/modules/mieru/mieru.service.ts
++++ b/src/modules/mieru/mieru.service.ts
+@@ -299,7 +299,7 @@ export class MieruService {
+         }
+     }
+ 
+-    public async syncAccessFromSquads(): Promise<void> {
++    public async syncAccessFromSquads(requireNodeSuccess = false): Promise<void> {
+         const squadUserIds = await this.repository.listUserIdsInMieruSquads();
+         const squadSet = new Set(squadUserIds.map((id) => id.toString()));
+         const autoGranted = await this.repository.listAutoGrantedUsers();
+@@ -341,7 +341,16 @@ export class MieruService {
+             }
+         }
+ 
+-        await this.syncAssignedNodes();
++        const results = await this.syncAssignedNodes();
++        if (
++            requireNodeSuccess &&
++            results.some(
++                (result) =>
++                    result.error !== 'node is disabled' && (result.unreachable || result.error),
++            )
++        ) {
++            throw new Error('mieru synchronization failed on one or more enabled nodes');
++        }
+     }
+ 
+     public async getNodePayload(nodeUuid: string): Promise<INodeMieruSyncRequest | null> {
+diff --git a/src/modules/naive/commands/sync-naive-squad-access.command.ts b/src/modules/naive/commands/sync-naive-squad-access.command.ts
+index 6869cdf..f60c846 100644
+--- a/src/modules/naive/commands/sync-naive-squad-access.command.ts
++++ b/src/modules/naive/commands/sync-naive-squad-access.command.ts
+@@ -4,7 +4,7 @@ import { Command, CommandHandler, ICommandHandler } from '@nestjs/cqrs';
+ import { NaiveService } from '../naive.service';
+ 
+ export class SyncNaiveSquadAccessCommand extends Command<void> {
+-    constructor() {
++    constructor(public readonly requireNodeSuccess = false) {
+         super();
+     }
+ }
+@@ -15,9 +15,9 @@ export class SyncNaiveSquadAccessHandler implements ICommandHandler<SyncNaiveSqu
+ 
+     constructor(private readonly naiveService: NaiveService) {}
+ 
+-    async execute(): Promise<void> {
++    async execute(command: SyncNaiveSquadAccessCommand): Promise<void> {
+         try {
+-            await this.naiveService.syncAccessFromSquads();
++            await this.naiveService.syncAccessFromSquads(command.requireNodeSuccess);
+         } catch (error) {
+             this.logger.error(error);
+             throw error;
+diff --git a/src/modules/naive/naive.service.ts b/src/modules/naive/naive.service.ts
+index b69b8dc..4f9a6f1 100644
+--- a/src/modules/naive/naive.service.ts
++++ b/src/modules/naive/naive.service.ts
+@@ -332,7 +332,7 @@ export class NaiveService {
+         }
+     }
+ 
+-    public async syncAccessFromSquads(): Promise<void> {
++    public async syncAccessFromSquads(requireNodeSuccess = false): Promise<void> {
+         const squadUserIds = await this.repository.listUserIdsInNaiveSquads();
+         const squadSet = new Set(squadUserIds.map((id) => id.toString()));
+         const autoGranted = await this.repository.listAutoGrantedUsers();
+@@ -374,7 +374,16 @@ export class NaiveService {
+             }
+         }
+ 
+-        await this.syncAssignedNodes();
++        const results = await this.syncAssignedNodes();
++        if (
++            requireNodeSuccess &&
++            results.some(
++                (result) =>
++                    result.error !== 'node is disabled' && (result.unreachable || result.error),
++            )
++        ) {
++            throw new Error('naive synchronization failed on one or more enabled nodes');
++        }
+     }
+ 
+     /** The naive section for one node (null: naive is off or has no inbound there). */
+diff --git a/src/modules/olcrtc/commands/sync-olcrtc-users.command.ts b/src/modules/olcrtc/commands/sync-olcrtc-users.command.ts
+index 6bc1296..4288fc5 100644
+--- a/src/modules/olcrtc/commands/sync-olcrtc-users.command.ts
++++ b/src/modules/olcrtc/commands/sync-olcrtc-users.command.ts
+@@ -5,7 +5,7 @@ import { OlcrtcService } from '../olcrtc.service';
+ 
+ /** Users were created or changed: give new users keys, push nodes in the background. */
+ export class SyncOlcrtcUsersCommand extends Command<void> {
+-    constructor() {
++    constructor(public readonly requireNodeSuccess = false) {
+         super();
+     }
+ }
+@@ -16,9 +16,9 @@ export class SyncOlcrtcUsersHandler implements ICommandHandler<SyncOlcrtcUsersCo
+ 
+     constructor(private readonly olcrtcService: OlcrtcService) {}
+ 
+-    async execute(): Promise<void> {
++    async execute(command: SyncOlcrtcUsersCommand): Promise<void> {
+         try {
+-            await this.olcrtcService.onUsersChanged();
++            await this.olcrtcService.onUsersChanged(command.requireNodeSuccess);
+         } catch (error) {
+             this.logger.error(error);
+             throw error;
+diff --git a/src/modules/olcrtc/olcrtc.service.ts b/src/modules/olcrtc/olcrtc.service.ts
+index 4099e13..6897a13 100644
+--- a/src/modules/olcrtc/olcrtc.service.ts
++++ b/src/modules/olcrtc/olcrtc.service.ts
+@@ -479,13 +479,17 @@ export class OlcrtcService {
+     }
+ 
+     /** Users were created/updated (users.service hook): keys now, node push in background. */
+-    public async onUsersChanged(): Promise<void> {
++    public async onUsersChanged(requireNodeSuccess = false): Promise<void> {
+         const settings = await this.repository.getOrCreateSettings();
+         if (!settings.enabled) {
+             return;
+         }
+-        await this.provisionMissingKeys();
+-        this.syncInBackground();
++        if (requireNodeSuccess) {
++            await this.syncChangedNodes(true);
++        } else {
++            await this.provisionMissingKeys();
++            this.syncInBackground();
++        }
+     }
+ 
+     /*
+@@ -592,13 +596,14 @@ export class OlcrtcService {
+     }
+ 
+     /** Cron: new users get keys, nodes whose payload changed get pushed. */
+-    public async syncChangedNodes(): Promise<number> {
++    public async syncChangedNodes(requireNodeSuccess = false): Promise<number> {
+         const settings = await this.repository.getOrCreateSettings();
+         if (settings.enabled) {
+             await this.provisionMissingKeys();
+         }
+         const servers = await this.repository.listServers();
+         let pushed = 0;
++        let failed = false;
+         for (const server of servers) {
+             if (server.node.isDisabled) {
+                 continue;
+@@ -607,9 +612,15 @@ export class OlcrtcService {
+             if (this.lastSynced.get(server.nodeUuid) === olcrtcPayloadFingerprint(payload)) {
+                 continue;
+             }
+-            await this.syncServer(server, payload);
++            const result = await this.syncServer(server, payload);
++            if (!result.ok) {
++                failed = true;
++            }
+             pushed++;
+         }
++        if (requireNodeSuccess && failed) {
++            throw new Error('olcRTC synchronization failed on one or more enabled nodes');
++        }
+         return pushed;
+     }
+ 
+diff --git a/src/modules/qwdtt/commands/sync-qwdtt-squad-access.command.ts b/src/modules/qwdtt/commands/sync-qwdtt-squad-access.command.ts
+index ab6105b..3450c4a 100644
+--- a/src/modules/qwdtt/commands/sync-qwdtt-squad-access.command.ts
++++ b/src/modules/qwdtt/commands/sync-qwdtt-squad-access.command.ts
+@@ -4,7 +4,7 @@ import { Command, CommandHandler, ICommandHandler } from '@nestjs/cqrs';
+ import { QwdttService } from '../qwdtt.service';
+ 
+ export class SyncQwdttSquadAccessCommand extends Command<void> {
+-    constructor() {
++    constructor(public readonly requireNodeSuccess = false) {
+         super();
+     }
+ }
+@@ -15,9 +15,9 @@ export class SyncQwdttSquadAccessHandler implements ICommandHandler<SyncQwdttSqu
+ 
+     constructor(private readonly qwdttService: QwdttService) {}
+ 
+-    async execute(): Promise<void> {
++    async execute(command: SyncQwdttSquadAccessCommand): Promise<void> {
+         try {
+-            await this.qwdttService.syncAccessFromSquads();
++            await this.qwdttService.syncAccessFromSquads(command.requireNodeSuccess);
+         } catch (error) {
+             this.logger.error(error);
+             throw error;
+diff --git a/src/modules/qwdtt/qwdtt.service.ts b/src/modules/qwdtt/qwdtt.service.ts
+index 4cdf9b7..3712800 100644
+--- a/src/modules/qwdtt/qwdtt.service.ts
++++ b/src/modules/qwdtt/qwdtt.service.ts
+@@ -36,9 +36,9 @@ import {
+     withPeerHost,
+ } from './qwdtt-links';
+ import { createHashViaRemotePanel } from './qwdtt-remote';
++import { qwdttCounterDelta } from './qwdtt-traffic';
+ import { ICreatedCall, QwdttVkClient, VkTransportError } from './qwdtt-vk';
+ import { QwdttRepository, QwdttUserWithProfile } from './qwdtt.repository';
+-import { qwdttCounterDelta } from './qwdtt-traffic';
+ 
+ const MISSING_HASHES_LOG_INTERVAL_MS = 10 * 60 * 1000;
+ const DEAD_THRESHOLD = 2;
+@@ -316,7 +316,7 @@ export class QwdttService {
+             .filter((entry) => Boolean(entry.link));
+     }
+ 
+-    public async syncAccessFromSquads(): Promise<void> {
++    public async syncAccessFromSquads(requireNodeSuccess = false): Promise<void> {
+         const squadUserIds = await this.repository.listUserIdsInQwdttSquads();
+         const squadSet = new Set(squadUserIds.map((id) => id.toString()));
+         const autoGranted = await this.repository.listAutoGrantedUsers();
+@@ -350,7 +350,16 @@ export class QwdttService {
+             }
+         }
+ 
+-        await this.syncAssignedNodes();
++        const results = await this.syncAssignedNodes();
++        if (
++            requireNodeSuccess &&
++            results.some(
++                (result) =>
++                    result.error !== 'node is disabled' && (result.unreachable || result.error),
++            )
++        ) {
++            throw new Error('qwdtt synchronization failed on one or more enabled nodes');
++        }
+     }
+ 
+     private async userIsInQwdttSquad(userId: bigint): Promise<boolean> {
+@@ -573,7 +582,12 @@ export class QwdttService {
+                     await this.repository.addNodeUserUsage(node.id, row.userId, delta);
+                 }
+                 if (!prev || prev.up !== cur.up || prev.down !== cur.down) {
+-                    await this.repository.setNodeTrafficBaseline(row.userId, node.id, cur.up, cur.down);
++                    await this.repository.setNodeTrafficBaseline(
++                        row.userId,
++                        node.id,
++                        cur.up,
++                        cur.down,
++                    );
+                     changedUsers.add(row.userId);
+                 }
+             }
+diff --git a/src/modules/users/users.service.ts b/src/modules/users/users.service.ts
+index 076586e..53653be 100644
+--- a/src/modules/users/users.service.ts
++++ b/src/modules/users/users.service.ts
+@@ -142,7 +142,16 @@ export class UsersService {
+                 }),
+             );
+ 
+-            await this.syncQwdttSquadAccess();
++            try {
++                await this.usersQueuesService.provisionProtocolAccess();
++            } catch (error) {
++                // The user is committed. Never report a failed purchase for a queue failure.
++                this.logger.error(
++                    'Could not enqueue protocol access; synchronizing inline.',
++                    error,
++                );
++                await this.syncQwdttSquadAccess();
++            }
+ 
+             return ok(user);
+         } catch (error) {
+diff --git a/src/queue/_users/constants/access-protocols.constant.ts b/src/queue/_users/constants/access-protocols.constant.ts
+new file mode 100644
+index 0000000..2db229c
+--- /dev/null
++++ b/src/queue/_users/constants/access-protocols.constant.ts
+@@ -0,0 +1,2 @@
++export const ACCESS_PROTOCOLS = ['qwdtt', 'awg', 'anytls', 'mieru', 'naive', 'olcrtc'] as const;
++export type AccessProtocol = (typeof ACCESS_PROTOCOLS)[number];
+diff --git a/src/queue/_users/constants/users-job-name.constant.ts b/src/queue/_users/constants/users-job-name.constant.ts
+index 136d222..51050a0 100644
+--- a/src/queue/_users/constants/users-job-name.constant.ts
++++ b/src/queue/_users/constants/users-job-name.constant.ts
+@@ -1,4 +1,5 @@
+ export const USERS_JOB_NAMES = {
++    PROVISION_ACCESS: 'provisionAccess',
+     RESET_MANY_USERS_TRAFFIC: 'resetManyUsersTraffic',
+     REVOKE_MANY_USERS_SUBSCRIPTION: 'revokeManyUsersSubscription',
+     UPDATE_MANY_USERS: 'updateManyUsers',
+diff --git a/src/queue/_users/processors/provision-access.processor.ts b/src/queue/_users/processors/provision-access.processor.ts
+new file mode 100644
+index 0000000..120761e
+--- /dev/null
++++ b/src/queue/_users/processors/provision-access.processor.ts
+@@ -0,0 +1,45 @@
++import { Job } from 'bullmq';
++
++import { Processor, WorkerHost } from '@nestjs/bullmq';
++import { CommandBus } from '@nestjs/cqrs';
++
++import { SyncAnytlsSquadAccessCommand } from '@modules/anytls/commands/sync-anytls-squad-access.command';
++import { SyncAwgSquadAccessCommand } from '@modules/awg/commands/sync-awg-squad-access.command';
++import { SyncMieruSquadAccessCommand } from '@modules/mieru/commands/sync-mieru-squad-access.command';
++import { SyncNaiveSquadAccessCommand } from '@modules/naive/commands/sync-naive-squad-access.command';
++import { SyncOlcrtcUsersCommand } from '@modules/olcrtc/commands/sync-olcrtc-users.command';
++import { SyncQwdttSquadAccessCommand } from '@modules/qwdtt/commands/sync-qwdtt-squad-access.command';
++
++import { QUEUES_NAMES } from '@queue/queue.enum';
++
++import { AccessProtocol } from '../constants/access-protocols.constant';
++import { USERS_JOB_NAMES } from '../constants/users-job-name.constant';
++
++@Processor(QUEUES_NAMES.USERS.PROVISION_ACCESS, { concurrency: 1 })
++export class ProvisionAccessQueueProcessor extends WorkerHost {
++    constructor(private readonly commandBus: CommandBus) {
++        super();
++    }
++
++    async process(job: Job<{ protocol: AccessProtocol }>): Promise<void> {
++        if (job.name !== USERS_JOB_NAMES.PROVISION_ACCESS) {
++            throw new Error('Unknown protocol access job');
++        }
++        switch (job.data.protocol) {
++            case 'qwdtt':
++                return this.commandBus.execute(new SyncQwdttSquadAccessCommand(true));
++            case 'awg':
++                return this.commandBus.execute(new SyncAwgSquadAccessCommand(true));
++            case 'anytls':
++                return this.commandBus.execute(new SyncAnytlsSquadAccessCommand(true));
++            case 'mieru':
++                return this.commandBus.execute(new SyncMieruSquadAccessCommand(true));
++            case 'naive':
++                return this.commandBus.execute(new SyncNaiveSquadAccessCommand(true));
++            case 'olcrtc':
++                return this.commandBus.execute(new SyncOlcrtcUsersCommand(true));
++            default:
++                throw new Error('Unknown access protocol');
++        }
++    }
++}
+diff --git a/src/queue/_users/users-queues.module.ts b/src/queue/_users/users-queues.module.ts
+index 9ed2d1e..6b2b0d6 100644
+--- a/src/queue/_users/users-queues.module.ts
++++ b/src/queue/_users/users-queues.module.ts
+@@ -12,9 +12,11 @@ import {
+     UpdateUsersUsageQueueProcessor,
+     UserEventsQueueProcessor,
+ } from './processors';
++import { ProvisionAccessQueueProcessor } from './processors/provision-access.processor';
+ import { UsersQueuesService } from './users-queues.service';
+ 
+ const queues = [
++    { name: QUEUES_NAMES.USERS.PROVISION_ACCESS, processor: ProvisionAccessQueueProcessor },
+     { name: QUEUES_NAMES.USERS.MODIFY_MANY, processor: UsersModifyManyQueueProcessor },
+     {
+         name: QUEUES_NAMES.USERS.SERIAL_OPERATIONS,
+diff --git a/src/queue/_users/users-queues.service.ts b/src/queue/_users/users-queues.service.ts
+index 15ead40..d44da6f 100644
+--- a/src/queue/_users/users-queues.service.ts
++++ b/src/queue/_users/users-queues.service.ts
+@@ -12,6 +12,7 @@ import { BulkAllUpdateUsersBodyDto, BulkUpdateUsersBodyDto } from '@modules/user
+ 
+ import { QUEUES_NAMES } from '@queue/queue.enum';
+ 
++import { ACCESS_PROTOCOLS } from './constants/access-protocols.constant';
+ import { USERS_JOB_NAMES } from './constants/users-job-name.constant';
+ import {
+     IAddUserSubscriptionRequestHistoryPayload,
+@@ -30,6 +31,8 @@ export class UsersQueuesService implements OnApplicationBootstrap {
+         @InjectQueue(QUEUES_NAMES.USERS.MODIFY_MANY) private readonly modifyManyUsersQueue: Queue,
+         @InjectQueue(QUEUES_NAMES.USERS.SERIAL_OPERATIONS)
+         private readonly serialUsersOperationsQueue: Queue,
++        @InjectQueue(QUEUES_NAMES.USERS.PROVISION_ACCESS)
++        private readonly provisionAccessQueue: Queue,
+         @InjectQueue(QUEUES_NAMES.USERS.SUBSCRIPTION_REQUESTS)
+         private readonly subscriptionRequestsQueue: Queue,
+         @InjectQueue(QUEUES_NAMES.USERS.RESET_USER_TRAFFIC)
+@@ -46,6 +49,7 @@ export class UsersQueuesService implements OnApplicationBootstrap {
+         return {
+             modifyManyUsers: this.modifyManyUsersQueue,
+             serialUsersOperations: this.serialUsersOperationsQueue,
++            provisionAccess: this.provisionAccessQueue,
+             subscriptionRequests: this.subscriptionRequestsQueue,
+             resetUserTraffic: this.resetUserTrafficQueue,
+             usersWatchdog: this.usersWatchdogQueue,
+@@ -67,12 +71,29 @@ export class UsersQueuesService implements OnApplicationBootstrap {
+         this.logger.log(`${Object.values(this.queues).length} queues are connected.`);
+ 
+         await this.serialUsersOperationsQueue.setGlobalConcurrency(1);
++        await this.provisionAccessQueue.setGlobalConcurrency(1);
+         await this.resetUserTrafficQueue.setGlobalConcurrency(1);
+         await this.usersWatchdogQueue.setGlobalConcurrency(2);
+ 
+         await this.updateUsersUsageQueue.setGlobalConcurrency(5); // TODO: carefully
+     }
+ 
++    public async provisionProtocolAccess() {
++        // Each job reconciles current state for all users of one protocol.
++        // Changes arriving while a job runs must get a follow-up pass.
++        return this.provisionAccessQueue.addBulk(
++            ACCESS_PROTOCOLS.map((protocol) => ({
++                name: USERS_JOB_NAMES.PROVISION_ACCESS,
++                data: { protocol },
++                opts: {
++                    attempts: 5,
++                    backoff: { type: 'exponential', delay: 5000 },
++                    deduplication: { id: protocol, keepLastIfActive: true },
++                },
++            })),
++        );
++    }
++
+     public async resetUsersTraffic(payload: Record<string, string>) {
+         return this.modifyManyUsersQueue.add(USERS_JOB_NAMES.RESET_MANY_USERS_TRAFFIC, payload);
+     }
+diff --git a/src/queue/queue.enum.ts b/src/queue/queue.enum.ts
+index 57b0023..9b96d25 100644
+--- a/src/queue/queue.enum.ts
++++ b/src/queue/queue.enum.ts
+@@ -17,6 +17,7 @@ export const QUEUES_NAMES = {
+     },
+     USERS: {
+         SERIAL_OPERATIONS: 'USERS_SERIAL_OPERATIONS_QUEUE',
++        PROVISION_ACCESS: 'USERS_PROVISION_ACCESS_QUEUE',
+         MODIFY_MANY: 'USERS_MODIFY_MANY_QUEUE',
+         SUBSCRIPTION_REQUESTS: 'USERS_SUBSCRIPTION_REQUESTS_QUEUE',
+         RESET_USER_TRAFFIC: 'USERS_RESET_USER_TRAFFIC_QUEUE',

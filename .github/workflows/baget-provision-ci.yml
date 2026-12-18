@@ -1,0 +1,47 @@
+name: Verify Baget provisioning hotfix
+on:
+  push:
+    branches: [hotfix/baget-provision-ci]
+    paths-ignore: ['baget-build/**']
+permissions:
+  contents: write
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Apply the reviewed hotfix
+        run: |
+          git apply --check patches/baget-provision-ci.patch
+          git apply patches/baget-provision-ci.patch
+      - name: Build exact runtime bundles
+        run: |
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD:/src" -w /src node:24.24.0-trixie-slim sh -ec '
+            npm ci --no-audit --no-fund
+            npm run migrate:generate
+            ./node_modules/.bin/tsc --noEmit
+            npm run build
+          '
+      - name: Verify tested output and package
+        run: |
+          cd dist
+          sha256sum -c <<'HASHES'
+          8b2f1c74b30b586afb1676b37ccfeb4ee031582db6158751140ea6641df4c2b2  app.js
+          e2843aff3878bec385d9c91b4ef8f9b138615636511e2ed55ea43541455fb62d  processors.js
+          48da22af09be449ec2088b6d38d73a2e29064024f5dc82936b26e7b290122fe2  scheduler.js
+          HASHES
+          mkdir -p ../baget-build
+          tar --sort=name --mtime=@0 --owner=0 --group=0 -cf - app.js processors.js scheduler.js | gzip -n > ../baget-build/runtime.tar.gz
+      - name: Store compiled output on this branch only
+        if: github.ref == 'refs/heads/hotfix/baget-provision-ci' && github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git add -f baget-build/runtime.tar.gz
+          git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -m 'Store verified Baget runtime bundle [skip ci]'
+          auth="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          echo "::add-mask::$auth"
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" push origin HEAD:refs/heads/hotfix/baget-provision-ci
