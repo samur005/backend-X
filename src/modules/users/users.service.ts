@@ -294,7 +294,16 @@ export class UsersService {
                 }),
             );
 
-            await this.syncQwdttSquadAccess();
+            // The database update is committed; unavailable nodes must not block renewal.
+            try {
+                await this.usersQueuesService.provisionProtocolAccess();
+            } catch (error) {
+                this.logger.error(
+                    'Could not enqueue protocol access after user update; synchronizing in background.',
+                    error,
+                );
+                void this.syncQwdttSquadAccess().catch((syncError) => this.logger.error(syncError));
+            }
 
             return ok(updatedUser);
         } catch (error) {
