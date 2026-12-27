@@ -8,6 +8,8 @@ export const SubscriptionTemplateSchema = z.object({
     name: z.string(),
     tags: z.array(z.string()),
     templateType: z.enum(SUBSCRIPTION_TEMPLATE_TYPE),
+    supportsClientAutoBalancer: z.boolean().optional(),
+    supportsClientAutoBalancerSettings: z.boolean().optional(),
     templateJson: z.nullable(z.unknown()),
     encodedTemplateYaml: z.nullable(z.string()),
 });

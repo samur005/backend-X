@@ -8,6 +8,8 @@ export class BaseTemplateResponseModel {
     public name: string;
     public tags: string[];
     public templateType: TSubscriptionTemplateType;
+    public supportsClientAutoBalancer: boolean;
+    public supportsClientAutoBalancerSettings: boolean;
     public templateJson: object | null;
     public encodedTemplateYaml: string | null;
 
@@ -17,6 +19,8 @@ export class BaseTemplateResponseModel {
         this.name = entity.name;
         this.tags = entity.tags;
         this.templateType = entity.templateType;
+        this.supportsClientAutoBalancer = entity.templateType === 'XRAY_JSON';
+        this.supportsClientAutoBalancerSettings = this.supportsClientAutoBalancer;
         this.templateJson = entity.templateJson ?? null;
         this.encodedTemplateYaml = entity.templateYaml
             ? Buffer.from(entity.templateYaml, 'utf8').toString('base64')

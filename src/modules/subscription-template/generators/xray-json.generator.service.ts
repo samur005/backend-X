@@ -6,6 +6,8 @@ import type {
     TRemnawaveInjectorSelector,
 } from '@libs/contracts/models';
 
+import { buildClientAutoBalancer, withoutClientAutoBalancer } from './client-auto-balancer';
+
 import { applyHostMapper } from '../host-mapper';
 import { ResolvedProxyConfig } from '../resolve-proxy/interfaces';
 import { SubscriptionTemplateService } from '../subscription-template.service';
@@ -217,14 +219,25 @@ export class XrayJsonGeneratorService {
 
             const configs: XrayJsonConfig[] = [];
 
+            // Extra virtual entry; a failure must not break normal subscription entries.
+            try {
+                const auto = buildClientAutoBalancer(templateContent, hosts, (host, tag) =>
+                    this.buildOutbound(host, tag),
+                );
+                if (auto) configs.push(auto);
+            } catch (error) {
+                this.logger.warn(`Client auto-balancer could not be generated: ${error instanceof Error ? error.name : 'unknown'}`);
+            }
+
             for (const host of hosts) {
                 if (host.metadata.isHidden) continue;
                 if (host.metadata.excludeFromSubscriptionTypes.includes('XRAY_JSON')) continue;
 
-                const baseTemplate = ignoreHostXrayJsonTemplate
-                    ? templateContent
-                    : ((host.clientOverrides.xrayJsonTemplate as XrayJsonConfig) ??
-                      templateContent);
+                const baseTemplate = withoutClientAutoBalancer(
+                    ignoreHostXrayJsonTemplate
+                        ? templateContent
+                        : ((host.clientOverrides.xrayJsonTemplate as XrayJsonConfig) ?? templateContent),
+                );
 
                 if (baseTemplate.remnawave) {
                     const injected = this.applyRemnawaveInjector(

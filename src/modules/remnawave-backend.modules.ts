@@ -16,6 +16,7 @@ import { HwidUserDevicesModule } from './hwid-user-devices/hwid-user-devices.mod
 import { InfraBillingModule } from './infra-billing/infra-billing.module';
 import { InternalSquadModule } from './internal-squads/internal-squad.module';
 import { KeygenModule } from './keygen/keygen.module';
+import { MaintenanceModule } from './maintenance/maintenance.module';
 import { MetadataModule } from './metadata/metadata.module';
 import { MieruModule } from './mieru/mieru.module';
 import { NaiveModule } from './naive/naive.module';
@@ -74,6 +75,7 @@ import { UsersModule } from './users/users.module';
         ConditionalModule.registerWhen(ConnectionsModule, () => isRestApi()),
         ConditionalModule.registerWhen(NodeSshModule, () => isRestApi()),
         ConditionalModule.registerWhen(MetadataModule, () => isRestApi()),
+        ConditionalModule.registerWhen(MaintenanceModule, () => isRestApi()),
     ],
 })
 export class RemnawaveModules {}

@@ -26,7 +26,18 @@ const InjectHostsEntrySchema = z.object({
     useHostTagAsTag: z.boolean().optional(),
 });
 
+export const ClientAutoBalancerSettingsSchema = z.strictObject({
+    name: z.string().trim().min(1).max(64).regex(/^[^\u0000-\u001f\u007f]+$/u).optional(),
+    strategy: z.enum(['leastLoad', 'leastPing', 'roundRobin', 'random']).optional(),
+    // An absent allowlist follows all eligible hosts, including future additions.
+    includeHostUuids: z.array(z.uuid()).min(1).max(1000).optional(),
+    excludeHostUuids: z.array(z.uuid()).max(1000).optional(),
+});
+export type TClientAutoBalancerSettings = z.infer<typeof ClientAutoBalancerSettingsSchema>;
+
 export const RemnawaveInjectorSchema = z.object({
+    autoBalancer: z.boolean().optional(),
+    autoBalancerSettings: ClientAutoBalancerSettingsSchema.optional(),
     injectHosts: z.array(InjectHostsEntrySchema).optional(),
     addVirtualHostAsOutbound: z.boolean().optional(),
 });

@@ -21,6 +21,8 @@ import {
     SUBSCRIPTION_CONTROLLER,
 } from '@libs/contracts/api';
 
+import { MAINTENANCE_BODY_LIMIT, maintenanceParseError } from '@modules/maintenance/maintenance.transport';
+
 import { isDevelopment } from './is-development';
 
 const AUTH_BODY_LIMIT_BYTES = 64 * 1024;
@@ -94,5 +96,10 @@ export function registerHttpPipeline(app: NestExpressApplication): void {
     app.use(subscriptionPath, json({ limit: 0, inflate: false }));
     app.use(authPath, bodySizeLimitMiddleware(AUTH_BODY_LIMIT_BYTES));
     app.use(authPath, json({ limit: AUTH_BODY_LIMIT_BYTES, inflate: false }));
+    const maintenancePath = `${ROOT}/maintenance`;
+    app.use(maintenancePath, bodySizeLimitMiddleware(MAINTENANCE_BODY_LIMIT));
+    app.use(maintenancePath, json({ limit: MAINTENANCE_BODY_LIMIT, inflate: false }));
+    // Malformed enrollment bodies may contain one-time credentials.
+    app.use(maintenancePath, maintenanceParseError);
     app.use(json({ limit: '100mb', inflate: false }));
 }
