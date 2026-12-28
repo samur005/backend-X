@@ -1,0 +1,28 @@
+name: Promote byte-exact verified Remnawave X V62 backend release
+on:
+  push:
+    branches: [release/v62-candidate-rc5]
+    paths: ['.github/workflows/promote-v62-verified.yml']
+permissions:
+  contents: write
+jobs:
+  promote:
+    if: github.repository == 'samur005/backend-X' && github.ref == 'refs/heads/release/v62-candidate-rc5'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify published release and promote exactly these assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: 3.4.11-x.37-v62-rc5
+          SOURCE: c73b566767eb13d99227d4b8a378dd71c3adfaf2
+          ARCHIVE_SHA: 31957a197dda4cd97ccf85aab57fc37632184d10c3c741bbef2c20addc561bd6
+        run: |
+          set -euo pipefail
+          expected="image-$VERSION-linux-amd64.tar.gz"
+          source=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$VERSION" --jq .object.sha)
+          test "$source" = "$SOURCE"
+          gh release view "$VERSION" --repo "$GITHUB_REPOSITORY" --json isDraft,isPrerelease,tagName,assets |
+            jq -e --arg version "$VERSION" --arg name "$expected" --arg digest "sha256:$ARCHIVE_SHA" '.tagName==$version and (.isDraft|not) and (.assets | any(.name==$name and .digest==$digest))'
+          gh release edit "$VERSION" --repo "$GITHUB_REPOSITORY" --draft=false --prerelease=false --latest --title "Remnawave X V62 verified backend (amd64)" --notes 'Fresh database + exact RC4 to RC5 migration, custom settings and intentional removal preserved. Verified final installer 3.8.4-x.16 clean smoke passed. GHCR write unavailable; the checksum-pinned Docker load archive is the installable release. Existing image bytes and tag unchanged.'
+          gh release view "$VERSION" --repo "$GITHUB_REPOSITORY" --json isDraft,isPrerelease,tagName,url |
+            jq -e --arg version "$VERSION" '.tagName==$version and (.isDraft|not) and (.isPrerelease|not)'
