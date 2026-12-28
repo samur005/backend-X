@@ -10,10 +10,10 @@ concurrency:
   group: rwx-v62-backend-candidate
   cancel-in-progress: false
 env:
-  VERSION: 3.4.11-x.37-v62-rc1
+  VERSION: 3.4.11-x.37-v62-rc2
   IMAGE: ghcr.io/samur005/backend-x
   BACKEND_COMMIT: 278b6e41f9d3f883339dfbc3342f6ac700dee58b
-  FRONTEND_COMMIT: f6f44f2fd60269c2bd3289235576e143f4a1ed85
+  FRONTEND_COMMIT: 9d36f158c09dc65597f0d155f7a2fbcedc93957f
 jobs:
   publish:
     if: github.repository == 'samur005/backend-X' && github.ref == 'refs/heads/release/v62-candidate'
@@ -27,7 +27,7 @@ jobs:
       - name: Check exact source and compile frontend
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^)" = "$BACKEND_COMMIT"
+          git merge-base --is-ancestor "$BACKEND_COMMIT" HEAD
           test "$(git diff --name-only "$BACKEND_COMMIT" HEAD)" = '.github/workflows/publish-v62-candidate.yml'
           test "$(sha256sum package-lock.json | cut -d' ' -f1)" = 241b8062bfa1ba302cb2a258f11192402793ade1c8411016effcfbd138837f25
           test -z "$(git ls-remote --tags origin "refs/tags/$VERSION")"
@@ -38,6 +38,7 @@ jobs:
           docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$RUNNER_TEMP/frontend-x:/src" -w /src node:24.22-trixie-slim sh -ec 'npm ci --no-audit --no-fund; node --test tests/*.test.mjs; npm run start:build'
           test -s "$RUNNER_TEMP/frontend-x/dist/index.html"
           grep -R -Fq 'Ноды и расширения' "$RUNNER_TEMP/frontend-x/dist/assets"
+          grep -R -Fq 'Новый шаблон Xray JSON' "$RUNNER_TEMP/frontend-x/dist/assets"
           (cd "$RUNNER_TEMP/frontend-x" && zip -qr "$GITHUB_WORKSPACE/frontend-v62.zip" dist)
           # Keep the source Dockerfile's own frontend post-processing/schema steps,
           # replacing ONLY its old remote ZIP download with the exact source build.
@@ -63,8 +64,8 @@ jobs:
           umask 077
           pgpass=$(openssl rand -hex 20); appsecret=$(openssl rand -hex 32); metrics=$(openssl rand -hex 16)
           printf '%s\n' "POSTGRES_USER=fixture_admin" "POSTGRES_PASSWORD=$pgpass" "POSTGRES_DB=postgres" > "$RUNNER_TEMP/pg.env"
-          docker run -d --name remnawave-db --network rwx-v62-net --env-file "$RUNNER_TEMP/pg.env" postgres:18.4
-          docker run -d --name rwx-v62-cache --network rwx-v62-net -v rwx-v62-socket:/var/run/valkey valkey/valkey:9-alpine valkey-server --save '' --appendonly no --maxmemory-policy noeviction --unixsocket /var/run/valkey/valkey.sock --unixsocketperm 777 --port 0
+          docker run -d --name remnawave-db --network rwx-v62-net --env-file "$RUNNER_TEMP/pg.env" postgres:18.6
+          docker run -d --name rwx-v62-cache --network rwx-v62-net -v rwx-v62-socket:/var/run/valkey valkey/valkey:9.1.2-alpine valkey-server --save '' --appendonly no --maxmemory-policy noeviction --unixsocket /var/run/valkey/valkey.sock --unixsocketperm 777 --port 0
           for i in {1..60}; do if docker exec remnawave-db pg_isready -U fixture_admin -d postgres && docker exec rwx-v62-cache valkey-cli -s /var/run/valkey/valkey.sock ping; then break; fi; sleep 2; done
           docker exec remnawave-db pg_isready -U fixture_admin -d postgres
           docker exec rwx-v62-cache valkey-cli -s /var/run/valkey/valkey.sock ping | grep -Fx PONG
@@ -89,10 +90,10 @@ jobs:
           TZ=UTC
           ENV2
           docker run -d --name rwx-v62-app --network rwx-v62-net --env-file "$RUNNER_TEMP/app.env" -v rwx-v62-socket:/var/run/valkey -p 127.0.0.1:3000:3000 -p 127.0.0.1:3001:3001 "$IMAGE:$VERSION"
-          for i in {1..150}; do if curl -fsS --max-time 3 http://127.0.0.1:3001/health >/dev/null && curl -fsS --max-time 3 http://127.0.0.1:3000/api/auth/status >/dev/null; then break; fi; sleep 2; done
+          for i in {1..150}; do if [ "$(docker inspect -f '{{.State.Running}}' rwx-v62-app)" != true ]; then echo "Candidate process exited before readiness" >&2; exit 1; fi; if curl -fsS --max-time 3 http://127.0.0.1:3001/health >/dev/null && curl -fsS --max-time 3 -H "x-forwarded-for: 127.0.0.1" -H "x-forwarded-proto: https" http://127.0.0.1:3000/api/auth/status >/dev/null; then break; fi; sleep 2; done
           curl -fsS --max-time 5 http://127.0.0.1:3001/health | jq -e '.status == "ok"'
-          curl -fsS --max-time 5 http://127.0.0.1:3000/api/auth/status | jq -e '.response != null'
-          curl -fsS --max-time 5 http://127.0.0.1:3000/ | grep -q '<html'
+          curl -fsS --max-time 5 -H "x-forwarded-for: 127.0.0.1" -H "x-forwarded-proto: https" http://127.0.0.1:3000/api/auth/status | jq -e '.response != null'
+          curl -fsS --max-time 5 -H "x-forwarded-for: 127.0.0.1" -H "x-forwarded-proto: https" http://127.0.0.1:3000/ | grep -q '<html'
           docker exec remnawave-db psql -U fixture_admin -d postgres -Atc 'select count(*) from _prisma_migrations where finished_at is not null and rolled_back_at is null' | grep -Fx 170
           echo V62_FRESH_INSTALL_SMOKE_OK
       - name: Publish only this verified candidate or image archive
