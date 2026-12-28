@@ -1,7 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
+import { PlainRecoveryLedger } from '../management/plain-recovery-ledger';
 import { PrismaService } from '../database/prisma.service';
-import { NodeRow, RouteStore, Snapshot, PlainInitialRoute } from './managed-route-core';
+import { NodeRow, RouteStore, Snapshot, PlainInitialRoute, LockedAdmission } from './managed-route-core';
 import { ManagedRouteError,isUuid,isPin,safeGeneration } from './managed-route-core';
 
 type Reader = Pick<Prisma.TransactionClient,'$queryRaw'>;
@@ -29,7 +30,7 @@ export class ManagedRouteRepository implements RouteStore {
         return rows[0]??null;
     }
     read(nodeUuid:string):Promise<NodeRow|null>{return this.readWith(this.db,nodeUuid);}
-    async withLocked<T>(nodeUuid:string,maxMs:number,run:(row:NodeRow|null)=>Promise<T>):Promise<T>{
+    async withLocked<T>(nodeUuid:string,maxMs:number,run:(row:NodeRow|null,admit?:LockedAdmission)=>Promise<T>):Promise<T>{
         if(!isUuid(nodeUuid)||!Number.isInteger(maxMs)||maxMs<1||maxMs>120000)throw new ManagedRouteError();
         // Row lock serializes with both regular UPDATE nodes and CAS. Two
         // queries under READ COMMITTED: metadata is read after lock acquired.
@@ -37,7 +38,11 @@ export class ManagedRouteRepository implements RouteStore {
         return this.db.$transaction(async tx=>{
             const locked=await tx.$queryRaw<Array<{uuid:string}>>`SELECT uuid FROM public.nodes WHERE uuid=${nodeUuid}::uuid FOR SHARE`;
             if(locked.length!==1)return run(null);
-            return run(await this.readWith(tx,nodeUuid));
+            const row=await this.readWith(tx,nodeUuid);
+            const ledger=new PlainRecoveryLedger(tx);
+            // Deliberately use tx, not this.db: admission and route share lock
+            // consume one pool connection and share the same commit outcome.
+            return run(row,kind=>ledger.admit(nodeUuid,kind));
         },{maxWait:5000,timeout:maxMs+10000,isolationLevel:'ReadCommitted'});
     }
     async withPlainInitialLocked<T>(p:PlainInitialRoute,maxMs:number,run:(ready:boolean)=>Promise<T>):Promise<T>{

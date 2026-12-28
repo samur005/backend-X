@@ -110,9 +110,12 @@ export interface RoutedRequest {
 /** Private prepared route only. No ordinary route is resolved while the
  * isolated scope is in the reservation/prepared state. */
 export type PlainInitialRoute=Readonly<{scope:IsolatedScope;operationId:string;kind:'legacy'|'new';expectedRevision:string;brokerDigest:string;marker:string|null;mode:'direct'|'reverse'}>;
+export type RouteAdmissionKind='read'|'desire'|'unsupported'|'off';
+export type RouteAdmission='passthrough'|'queued'|'blocked';
+export type LockedAdmission=(kind:RouteAdmissionKind)=>Promise<RouteAdmission>;
 export interface RouteStore {
     read(nodeUuid: string): Promise<NodeRow|null>;
-    withLocked<T>(nodeUuid: string, maxMs: number, run:(row:NodeRow|null)=>Promise<T>):Promise<T>;
+    withLocked<T>(nodeUuid: string, maxMs: number, run:(row:NodeRow|null,admit?:LockedAdmission)=>Promise<T>):Promise<T>;
     withPlainInitialLocked?<T>(plan:PlainInitialRoute,maxMs:number,run:(ready:boolean)=>Promise<T>):Promise<T>;
     withPlainClaimLocked?<T>(nodeUuid:string,maxMs:number,run:(row:NodeRow|null)=>Promise<T>):Promise<T>;
     cas(expected: Snapshot, oldMarker:string|null, nextMarker:string|null):Promise<bigint|null>;
@@ -217,6 +220,26 @@ export class ManagedRouteManager {
         return this.store.withLocked(nodeUuid,maxMs,async row=>{
             if(!row||row.nodeUuid!==nodeUuid)throw new ManagedRouteError();
             return run(await this.#resolve(row));
+        });
+    }
+
+    /** Ordinary worker admission uses the SAME database connection and
+     * transaction as the route share lock. A second pool acquisition while
+     * holding that lock can starve concurrent start/health jobs. The bound
+     * admission function may be called only after exact route validation;
+     * missing capability or unknown admission remains fail-closed. */
+    async routeRequestWithAdmission<T>(nodeUuid:string,maxMs:number,kind:RouteAdmissionKind,
+        run:(request:RoutedRequest)=>Promise<T>,denied:(admission:'queued'|'blocked')=>T):Promise<T>{
+        requireId(nodeUuid);
+        if(!Number.isInteger(maxMs)||maxMs<1||maxMs>120000||
+           !['read','desire','unsupported','off'].includes(kind))throw new ManagedRouteError();
+        return this.store.withLocked(nodeUuid,maxMs,async(row,admit)=>{
+            if(!row||row.nodeUuid!==nodeUuid||typeof admit!=='function')throw new ManagedRouteError();
+            const route=await this.#resolve(row);
+            const admission=await admit(kind);
+            if(admission==='queued'||admission==='blocked')return denied(admission);
+            if(admission!=='passthrough')throw new ManagedRouteError();
+            return run(route);
         });
     }
 

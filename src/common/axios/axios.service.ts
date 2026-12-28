@@ -353,11 +353,10 @@ export class AxiosService {
                 }
             }
 
-            return await this.managedRoutes.routeRequest(opts.nodeUuid, requestTimeout, async route => {
-                // Inside exact existing route lock: initial reservation/commit
-                // cannot race a prior ordinary passthrough before network IO.
-                const admission=await this.plainRecoveryLedger.admit(opts.nodeUuid,classifyPlainAdmission(path,data,this.plainRecoveryQualified));
-                if(admission!=='passthrough')return fail(ERRORS.NODE_ERROR_WITH_MSG.withMessage(admission==='queued'?'Managed plain desired-state reconciliation queued':'Managed plain mutation blocked'));
+            return await this.managedRoutes.routeRequestWithAdmission<TResult<TResponse['response']>>(opts.nodeUuid, requestTimeout,
+                classifyPlainAdmission(path,data,this.plainRecoveryQualified),async route => {
+                // Admission is bound to the exact route transaction and has
+                // already completed before dispatch, on the same connection.
                 const url = this.getNodeUrl(route.address, path, route.port);
                 const managed = route.pin !== null;
                 // Scoped credential failure is a managed failure, never a
@@ -402,7 +401,7 @@ export class AxiosService {
                     clearTimeout(deadline);
                     if(managed) httpsAgent.destroy();
                 }
-            });
+            },admission=>fail(ERRORS.NODE_ERROR_WITH_MSG.withMessage(admission==='queued'?'Managed plain desired-state reconciliation queued':'Managed plain mutation blocked')));
         } catch {
             // Invalid UUID/row, DB unavailable, credential mismatch/absence,
             // lock timeout or transaction outcome unknown: no legacy fallback.
