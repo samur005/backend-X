@@ -2485,7 +2485,7 @@ export const DEFAULT_SUBPAGE_CONFIG = {
                             },
                             buttons: [
                                 {
-                                    link: 'https://github.com/samur005/AntiBS2client-releases/releases/latest',
+                                    link: 'https://github.com/samur005/AntiBS2client-releases/releases',
                                     text: {
                                         en: 'Download from GitHub',
                                         fa: 'دانلود از GitHub',
