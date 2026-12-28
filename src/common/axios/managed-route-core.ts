@@ -1,6 +1,7 @@
 import {IsolatedScope,isolatedScopeValid} from './isolated-scope';
 import { createHash } from 'node:crypto';
 import { isIP } from 'node:net';
+import { RouteDispatchGate } from './route-dispatch-gate';
 
 const UUID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
 const HEX64 = /^[0-9a-f]{64}$/;
@@ -169,6 +170,7 @@ export class ManagedRouteManager {
     constructor(
         private readonly store:RouteStore,private readonly brokers:BrokerProvider,
         private readonly health:HealthTransport,private readonly clock=Date.now,
+        private readonly ordinaryDispatch=new RouteDispatchGate(),
     ) {}
     async snapshot(nodeUuid:string):Promise<Snapshot|null> {
         requireId(nodeUuid);
@@ -233,14 +235,16 @@ export class ManagedRouteManager {
         requireId(nodeUuid);
         if(!Number.isInteger(maxMs)||maxMs<1||maxMs>120000||
            !['read','desire','unsupported','off'].includes(kind))throw new ManagedRouteError();
-        return this.store.withLocked(nodeUuid,maxMs,async(row,admit)=>{
+        // Acquire before beginning the DB transaction. A queued call owns
+        // neither a Prisma connection nor a stale route snapshot.
+        return this.ordinaryDispatch.run(()=>this.store.withLocked(nodeUuid,maxMs,async(row,admit)=>{
             if(!row||row.nodeUuid!==nodeUuid||typeof admit!=='function')throw new ManagedRouteError();
             const route=await this.#resolve(row);
             const admission=await admit(kind);
             if(admission==='queued'||admission==='blocked')return denied(admission);
             if(admission!=='passthrough')throw new ManagedRouteError();
             return run(route);
-        });
+        }));
     }
 
     /** Initial reserved scope. The caller must independently verify a
