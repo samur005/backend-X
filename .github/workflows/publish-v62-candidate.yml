@@ -10,10 +10,10 @@ concurrency:
   group: rwx-v62-backend-candidate
   cancel-in-progress: false
 env:
-  VERSION: 3.4.11-x.37-v62-rc2
+  VERSION: 3.4.11-x.37-v62-rc3
   IMAGE: ghcr.io/samur005/backend-x
   BACKEND_COMMIT: 278b6e41f9d3f883339dfbc3342f6ac700dee58b
-  FRONTEND_COMMIT: 9d36f158c09dc65597f0d155f7a2fbcedc93957f
+  FRONTEND_COMMIT: e57b4d246753480497d4cbe0583ec6d03d03cb21
 jobs:
   publish:
     if: github.repository == 'samur005/backend-X' && github.ref == 'refs/heads/release/v62-candidate'
@@ -39,6 +39,8 @@ jobs:
           test -s "$RUNNER_TEMP/frontend-x/dist/index.html"
           grep -R -Fq 'Ноды и расширения' "$RUNNER_TEMP/frontend-x/dist/assets"
           grep -R -Fq 'Новый шаблон Xray JSON' "$RUNNER_TEMP/frontend-x/dist/assets"
+          grep -R -Fq 'Готовая заготовка' "$RUNNER_TEMP/frontend-x/dist/assets"
+          grep -R -Fq 'Белый список → напрямую' "$RUNNER_TEMP/frontend-x/dist/assets"
           (cd "$RUNNER_TEMP/frontend-x" && zip -qr "$GITHUB_WORKSPACE/frontend-v62.zip" dist)
           # Keep the source Dockerfile's own frontend post-processing/schema steps,
           # replacing ONLY its old remote ZIP download with the exact source build.
