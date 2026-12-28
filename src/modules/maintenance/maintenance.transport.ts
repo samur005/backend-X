@@ -2,7 +2,7 @@ import type { NextFunction, Request, Response } from 'express';
 import { type ClientRequest, type IncomingMessage, request, type RequestOptions } from 'node:http';
 
 import { ROLE } from '../../../libs/contract/constants/roles/role';
-import { CASCADE_ACTIONS, CASCADE_RELEASE_VERIFIED, validTunnelRequest } from './tunnels.contract';
+import { CASCADE_ACTIONS, CASCADE_RELEASE_VERIFIED, DIRECT_CASCADE_ACTIONS, DIRECT_CASCADE_RELEASE_VERIFIED, validTunnelRequest } from './tunnels.contract';
 
 export const MAINTENANCE_SOCKET = '/run/remnawave-maintenance/ops.sock';
 export const MAINTENANCE_BODY_LIMIT = 16 * 1024;
@@ -34,9 +34,18 @@ const ACTIONS = [
     'netbird.check',
     'netbird.join',
     'netbird.migrate',
+    'netbird.setup.catalog',
+    'netbird.setup.plan',
+    'netbird.setup.apply',
+    'netbird.setup.status',
+    'netbird.setup.recover',
     'ipv6.status',
     'certificates.status',
     'certificates.renew',
+    'certificates.catalog',
+    'certificates.plan',
+    'certificates.apply',
+    'certificates.recover',
     'updates.status',
     'updates.check',
     'updates.apply',
@@ -78,12 +87,16 @@ const ACTIONS = [
     'telegram.proxy.remove',
     'telegram.proxy.test',
     ...CASCADE_ACTIONS,
+    ...DIRECT_CASCADE_ACTIONS,
 ] as const;
 
 export type MaintenanceAction = (typeof ACTIONS)[number];
 const CACHE_MIGRATION_TRANSPORT_WRITES_ENABLED: boolean = false;
 const cascadeActions = new Set<string>(CASCADE_ACTIONS);
-const ALLOWED_ACTIONS = new Set<string>(ACTIONS.filter(action => CASCADE_RELEASE_VERIFIED || !cascadeActions.has(action)));
+const directCascadeActions = new Set<string>(DIRECT_CASCADE_ACTIONS);
+export const CERTIFICATE_WIZARD_RELEASE_VERIFIED = false;
+const CERTIFICATE_WIZARD_ACTIONS = new Set(['certificates.catalog','certificates.plan','certificates.apply','certificates.recover']);
+const ALLOWED_ACTIONS = new Set<string>(ACTIONS.filter(action => (CASCADE_RELEASE_VERIFIED || !cascadeActions.has(action)) && (DIRECT_CASCADE_RELEASE_VERIFIED || !directCascadeActions.has(action)) && (CERTIFICATE_WIZARD_RELEASE_VERIFIED || !CERTIFICATE_WIZARD_ACTIONS.has(action))));
 
 const CONFIRM_ACTIONS = new Set<MaintenanceAction>([
     'backup.restore.cache.apply',
@@ -96,7 +109,11 @@ const CONFIRM_ACTIONS = new Set<MaintenanceAction>([
     'checker.check',
     'netbird.join',
     'netbird.migrate',
+    'netbird.setup.apply',
+    'netbird.setup.recover',
     'certificates.renew',
+    'certificates.apply',
+    'certificates.recover',
     'updates.apply',
     'automation.update',
     'bridge.apply',
@@ -121,6 +138,8 @@ const CONFIRM_ACTIONS = new Set<MaintenanceAction>([
     'telegram.proxy.test',
     'tunnels.cascade.apply',
     'tunnels.cascade.recover',
+    'tunnels.direct.apply',
+    'tunnels.direct.recover',
 ]);
 
 // Independent release gate: the host also refuses write capabilities until
@@ -211,7 +230,47 @@ function validateSshEnrollment(action: MaintenanceAction, payload: JsonRecord): 
         throw new MaintenanceInputError('Invalid SSH enrollment credentials or fingerprint');
 }
 
+const NETBIRD_SETUP_ACTIONS = new Set<MaintenanceAction>(['netbird.setup.catalog','netbird.setup.plan','netbird.setup.apply','netbird.setup.status','netbird.setup.recover']);
+const NETBIRD_SETUP_ID = /^[a-f0-9]{32}$(?![\s\S])/;
+const NETBIRD_SETUP_KEY = /^[A-Za-z0-9_-]{12,128}$(?![\s\S])/;
+const NETBIRD_URL = /^https:\/\/[A-Za-z0-9.-]{3,242}(?::443)?\/?$(?![\s\S])/;
+function validateNetbirdSetup(action: MaintenanceAction, payload: JsonRecord): void {
+    if (!NETBIRD_SETUP_ACTIONS.has(action)) return;
+    const exact = (fields: string[]) => Object.keys(payload).length === fields.length && Object.keys(payload).every(k => fields.includes(k));
+    const id = typeof payload.planId === 'string' && NETBIRD_SETUP_ID.test(payload.planId);
+    let valid = false;
+    if (action === 'netbird.setup.catalog') valid = exact([]);
+    else if (action === 'netbird.setup.status' || action === 'netbird.setup.recover') valid = exact(['planId']) && id;
+    else if (action === 'netbird.setup.plan') {
+        valid = exact(['includePanel','nodeUuids','join','managementUrl']) && typeof payload.includePanel === 'boolean' && typeof payload.join === 'boolean' &&
+            Array.isArray(payload.nodeUuids) && payload.nodeUuids.length <= 3 && (payload.includePanel || payload.nodeUuids.length > 0) &&
+            payload.nodeUuids.every(v => typeof v === 'string' && SSH_NODE_UUID.test(v)) && new Set(payload.nodeUuids.map(v => v.toLowerCase())).size === payload.nodeUuids.length &&
+            typeof payload.managementUrl === 'string' && NETBIRD_URL.test(payload.managementUrl) && (payload.join || payload.managementUrl === 'https://api.netbird.io');
+    } else if (action === 'netbird.setup.apply') {
+        const keys = payload.setupKeys;
+        valid = exact(['planId','setupKeys']) && id && isRecord(keys) && Object.keys(keys).length <= 4 &&
+            Object.entries(keys).every(([k,v]) => (k === 'panel' || SSH_NODE_UUID.test(k)) && typeof v === 'string' && NETBIRD_SETUP_KEY.test(v)) &&
+            new Set(Object.keys(keys).map(k => k.toLowerCase())).size === Object.keys(keys).length && new Set(Object.values(keys)).size === Object.keys(keys).length;
+    }
+    if (!valid) throw new MaintenanceInputError('Invalid NetBird setup request');
+}
+
 const WARP_ACTIONS = new Set<MaintenanceAction>(['warp.status','warp.check','warp.plan','warp.apply','warp.recover']);
+export function validateCertificateWizard(action: MaintenanceAction, p: JsonRecord): void {
+    if (!CERTIFICATE_WIZARD_ACTIONS.has(action)) return;
+    const exact=(fields:string[])=>Object.keys(p).length===fields.length&&fields.every(f=>Object.hasOwn(p,f));
+    const id=(value:unknown)=>typeof value==='string'&&/^[a-f0-9]{32}$(?![\s\S])/.test(value);
+    const name=(value:unknown)=>typeof value==='string'&&/^[a-z0-9][a-z0-9.-]{0,252}$(?![\s\S])/.test(value)&&!value.includes('..')&&/[a-z0-9]$/.test(value);
+    const fqdn=(value:unknown)=>name(value)&&typeof value==='string'&&value.includes('.')&&value.split('.').every(part=>/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(part))&&/[a-z]/.test(value.split('.').at(-1)!)&&!/\.(?:localhost|local|internal|test|invalid|example|onion)$/.test(value);
+    let valid=false;
+    if(action==='certificates.catalog')valid=exact([]);
+    else if(action==='certificates.apply')valid=exact(['planId'])&&id(p.planId);
+    else if(action==='certificates.recover')valid=exact(['operationId'])&&id(p.operationId);
+    else if(p.kind==='issue')valid=exact(['kind','domain','source','wildcard'])&&fqdn(p.domain)&&name(p.source)&&typeof p.wildcard==='boolean'&&!(p.source==='standalone'&&p.wildcard);
+    else if(p.kind==='renew')valid=exact(['kind','name','force'])&&name(p.name)&&typeof p.force==='boolean';
+    if(!valid)throw new MaintenanceInputError('Invalid certificate wizard request');
+}
+
 function validateWarp(action: MaintenanceAction, payload: JsonRecord): void {
     if (!WARP_ACTIONS.has(action)) return;
     const field = action === 'warp.apply' ? 'planId' : action === 'warp.recover' ? 'operationId' : 'nodeUuid';
@@ -339,9 +398,11 @@ export function validateMaintenanceRequest(input: unknown): MaintenanceRequest {
         payload: (input.payload ?? {}) as JsonRecord,
         confirm: input.confirm === true,
     };
-    if (cascadeActions.has(action) && !validTunnelRequest(action, normalized.payload, normalized.confirm))
+    if ((cascadeActions.has(action) || directCascadeActions.has(action)) && !validTunnelRequest(action, normalized.payload, normalized.confirm))
         throw new MaintenanceInputError('Invalid cascade request');
     validateSshEnrollment(action, normalized.payload);
+    validateNetbirdSetup(action, normalized.payload);
+    validateCertificateWizard(action, normalized.payload);
     validateWarp(action, normalized.payload);
     validateSubscriptionOperation(action, normalized.payload);
     validateRestorePayload(action, normalized.payload);
