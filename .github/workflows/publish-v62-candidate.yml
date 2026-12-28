@@ -1,0 +1,214 @@
+name: Build and verify Remnawave X RC6 candidate (artifact only)
+on:
+  push:
+    branches: [release/v63-candidate-rc6]
+    paths: ['.github/workflows/publish-v62-candidate.yml']
+permissions:
+  contents: read
+concurrency:
+  group: rwx-v63-backend-candidate
+  cancel-in-progress: false
+env:
+  VERSION: 3.4.11-x.37-v63-rc6
+  IMAGE: ghcr.io/samur005/backend-x
+  BACKEND_COMMIT: "38f7537388d21c75cd6fdfee62566a164af43e20"
+  FRONTEND_COMMIT: 7536d915c72923dd3ba5b9eb0be4bc5ee6353805
+jobs:
+  publish:
+    if: github.repository == 'samur005/backend-X' && github.ref == 'refs/heads/release/v63-candidate-rc6'
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Check exact source and compile frontend
+        run: |
+          set -euo pipefail
+          git merge-base --is-ancestor "$BACKEND_COMMIT" HEAD
+          test "$(git diff --name-only "$BACKEND_COMMIT" HEAD)" = '.github/workflows/publish-v62-candidate.yml'
+          test "$(sha256sum package-lock.json | cut -d' ' -f1)" = 241b8062bfa1ba302cb2a258f11192402793ade1c8411016effcfbd138837f25
+          test -z "$(git ls-remote --tags origin "refs/tags/$VERSION")"
+          git clone --quiet --no-checkout https://github.com/samur005/frontend-X.git "$RUNNER_TEMP/frontend-x"
+          git -C "$RUNNER_TEMP/frontend-x" checkout --detach "$FRONTEND_COMMIT"
+          test "$(git -C "$RUNNER_TEMP/frontend-x" rev-parse HEAD)" = "$FRONTEND_COMMIT"
+          test "$(sha256sum "$RUNNER_TEMP/frontend-x/package-lock.json" | cut -d' ' -f1)" = 3358a06411194c5fa85fbff2d2258183fffafce7df0079290ca4983144600c9b
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$RUNNER_TEMP/frontend-x:/src" -w /src node:24.22-trixie-slim sh -ec 'npm ci --no-audit --no-fund; node --test tests/*.test.mjs; npm run start:build'
+          test -s "$RUNNER_TEMP/frontend-x/dist/index.html"
+          grep -R -Fq 'Ноды и расширения' "$RUNNER_TEMP/frontend-x/dist/assets"
+          grep -R -Fq 'Новый шаблон Xray JSON' "$RUNNER_TEMP/frontend-x/dist/assets"
+          grep -R -Fq 'Готовая заготовка' "$RUNNER_TEMP/frontend-x/dist/assets"
+          grep -R -Fq 'Белый список → напрямую' "$RUNNER_TEMP/frontend-x/dist/assets"
+          grep -R -Fq 'Мастер NetBird' "$RUNNER_TEMP/frontend-x/dist/assets"
+          grep -R -Fq 'Установка через SSH на удалённых нодах ещё проверяется' "$RUNNER_TEMP/frontend-x/dist/assets"
+          (cd "$RUNNER_TEMP/frontend-x" && zip -qr "$GITHUB_WORKSPACE/frontend-v62.zip" dist)
+          # Keep the source Dockerfile's own frontend post-processing/schema steps,
+          # replacing ONLY its old remote ZIP download with the exact source build.
+          python3 - <<'PY'
+          from pathlib import Path
+          src=Path('Dockerfile').read_text()
+          src=src.replace('ARG SINGBOX_SCHEMA_URL=', 'COPY frontend-v62.zip /opt/frontend/frontend.zip\nARG SINGBOX_SCHEMA_URL=',1)
+          old='    && curl -L ${FRONTEND_URL} -o frontend.zip \\\n'
+          assert src.count(old)==1, 'unexpected frontend Dockerfile'
+          Path('Dockerfile.v62').write_text(src.replace(old,'',1))
+          PY
+      - name: Build exact backend and frontend image
+        run: |
+          set -euo pipefail
+          docker buildx build --platform linux/amd64 --load -f Dockerfile.v62 --build-arg "__RW_METADATA_VERSION=$VERSION" --build-arg "__RW_METADATA_GIT_BACKEND_COMMIT=$BACKEND_COMMIT" --build-arg "__RW_METADATA_GIT_FRONTEND_COMMIT=$FRONTEND_COMMIT" --label "org.opencontainers.image.version=$VERSION" --label "org.opencontainers.image.revision=$BACKEND_COMMIT" --label "io.remnawave.frontend.revision=$FRONTEND_COMMIT" -t "$IMAGE:$VERSION" .
+          docker run --rm --entrypoint sh "$IMAGE:$VERSION" -ec 'node --check dist/app.js; node --check dist/processors.js; node --check dist/scheduler.js; node --check dist/seed.js; node --check dist/cli.js; test -s frontend/index.html; test -d prisma/migrations; grep -R -Fq "Ноды и расширения" frontend/assets'
+      - name: Smoke test fresh isolated database and cache
+        run: |
+          set -euo pipefail
+          trap 'docker rm -f rwx-v62-app remnawave-db rwx-v62-cache >/dev/null 2>&1 || true; docker network rm rwx-v62-net >/dev/null 2>&1 || true; docker volume rm rwx-v62-socket >/dev/null 2>&1 || true' EXIT
+          docker network create rwx-v62-net
+          docker volume create rwx-v62-socket
+          umask 077
+          pgpass=$(openssl rand -hex 20); appsecret=$(openssl rand -hex 32); metrics=$(openssl rand -hex 16)
+          printf '%s\n' "POSTGRES_USER=fixture_admin" "POSTGRES_PASSWORD=$pgpass" "POSTGRES_DB=postgres" > "$RUNNER_TEMP/pg.env"
+          docker run -d --name remnawave-db --network rwx-v62-net --env-file "$RUNNER_TEMP/pg.env" postgres:18.6
+          docker run -d --name rwx-v62-cache --network rwx-v62-net -v rwx-v62-socket:/var/run/valkey valkey/valkey:9.1.2-alpine valkey-server --save '' --appendonly no --maxmemory-policy noeviction --unixsocket /var/run/valkey/valkey.sock --unixsocketperm 777 --port 0
+          for i in {1..60}; do if docker exec remnawave-db pg_isready -U fixture_admin -d postgres && docker exec rwx-v62-cache valkey-cli -s /var/run/valkey/valkey.sock ping; then break; fi; sleep 2; done
+          docker exec remnawave-db pg_isready -U fixture_admin -d postgres
+          docker exec rwx-v62-cache valkey-cli -s /var/run/valkey/valkey.sock ping | grep -Fx PONG
+          cat > "$RUNNER_TEMP/app.env" <<ENV2
+          DATABASE_URL=postgresql://fixture_admin:$pgpass@remnawave-db:5432/postgres?schema=public
+          DIRECT_URL=postgresql://fixture_admin:$pgpass@remnawave-db:5432/postgres?schema=public
+          APP_SECRET=$appsecret
+          FRONT_END_DOMAIN=*
+          PANEL_DOMAIN=fixture.invalid
+          SUB_PUBLIC_DOMAIN=fixture.invalid/sub
+          METRICS_USER=fixture
+          METRICS_PASS=$metrics
+          APP_PORT=3000
+          METRICS_PORT=3001
+          API_INSTANCES=1
+          WORKER_INSTANCES=1
+          REDIS_SOCKET=/var/run/valkey/valkey.sock
+          REDIS_DB=1
+          IS_TELEGRAM_NOTIFICATIONS_ENABLED=false
+          WEBHOOK_ENABLED=false
+          DISABLE_FRONTEND=false
+          TZ=UTC
+          ENV2
+          docker run -d --name rwx-v62-app --network rwx-v62-net --env-file "$RUNNER_TEMP/app.env" -v rwx-v62-socket:/var/run/valkey -p 127.0.0.1:3000:3000 -p 127.0.0.1:3001:3001 "$IMAGE:$VERSION"
+          for i in {1..150}; do if [ "$(docker inspect -f '{{.State.Running}}' rwx-v62-app)" != true ]; then echo "Candidate process exited before readiness" >&2; exit 1; fi; if curl -fsS --max-time 3 http://127.0.0.1:3001/health >/dev/null && curl -fsS --max-time 3 -H "x-forwarded-for: 127.0.0.1" -H "x-forwarded-proto: https" http://127.0.0.1:3000/api/auth/status >/dev/null; then break; fi; sleep 2; done
+          curl -fsS --max-time 5 http://127.0.0.1:3001/health | jq -e '.status == "ok"'
+          curl -fsS --max-time 5 -H "x-forwarded-for: 127.0.0.1" -H "x-forwarded-proto: https" http://127.0.0.1:3000/api/auth/status | jq -e '.response != null'
+          curl -fsS --max-time 5 -H "x-forwarded-for: 127.0.0.1" -H "x-forwarded-proto: https" http://127.0.0.1:3000/ -o "$RUNNER_TEMP/frontend-smoke.html"
+          grep -q '<html' "$RUNNER_TEMP/frontend-smoke.html"
+          test "$(find prisma/migrations -mindepth 1 -maxdepth 1 -type d | wc -l)" = 171
+          docker exec remnawave-db psql -U fixture_admin -d postgres -Atc 'select count(*) from _prisma_migrations where finished_at is not null and rolled_back_at is null' | grep -Fx 171
+          # Fresh RC5 result is the canonical expected app data. Now create a
+          # separate legacy RC4 database with exactly 170 migrations, using the
+          # independently verified public release (never production).
+          docker exec remnawave-db psql -U fixture_admin -d postgres -Atc "SELECT config::text FROM subscription_page_config WHERE uuid='00000000-0000-0000-0000-000000000000'" > "$RUNNER_TEMP/rwx-default-fresh.json"
+          curl -fLsS --retry 3 --connect-timeout 20 --max-time 1800 https://github.com/samur005/backend-X/releases/download/3.4.11-x.37-v62-rc4/image-3.4.11-x.37-v62-rc4-linux-amd64.tar.gz -o "$RUNNER_TEMP/rwx-rc4.tar.gz"
+          printf '%s  %s\n' 6b6f40b9f1656d7cf1628b457ac2a1f8c824bdbee5041faaba351858d505bfad "$RUNNER_TEMP/rwx-rc4.tar.gz" | sha256sum -c -
+          docker load -i "$RUNNER_TEMP/rwx-rc4.tar.gz"
+          old_image=ghcr.io/samur005/backend-x:3.4.11-x.37-v62-rc4
+          old_id=$(docker image inspect --format '{{.Id}}' "$old_image")
+          [ "$old_id" = sha256:059bd60a969211729c0421fb422f8011c83c2a69fe9aa166badb1f8556ba15b8 ] || [ "$old_id" = sha256:5a2ed311c367b1c7e519166f9f71d630e60e0fcd172089103bb4bdb995732e4b ]
+          docker rm -fv rwx-v62-app remnawave-db rwx-v62-cache >/dev/null
+          docker volume rm rwx-v62-socket
+          docker volume create rwx-v62-socket
+          docker run -d --name remnawave-db --network rwx-v62-net --env-file "$RUNNER_TEMP/pg.env" postgres:18.6
+          docker run -d --name rwx-v62-cache --network rwx-v62-net -v rwx-v62-socket:/var/run/valkey valkey/valkey:9.1.2-alpine valkey-server --save '' --appendonly no --maxmemory-policy noeviction --unixsocket /var/run/valkey/valkey.sock --unixsocketperm 777 --port 0
+          for i in {1..60}; do if docker exec remnawave-db pg_isready -U fixture_admin -d postgres && docker exec rwx-v62-cache valkey-cli -s /var/run/valkey/valkey.sock ping; then break; fi; sleep 2; done
+          docker exec remnawave-db pg_isready -U fixture_admin -d postgres
+          docker exec rwx-v62-cache valkey-cli -s /var/run/valkey/valkey.sock ping | grep -Fx PONG
+          docker run -d --name rwx-v62-app --network rwx-v62-net --env-file "$RUNNER_TEMP/app.env" -v rwx-v62-socket:/var/run/valkey -p 127.0.0.1:3000:3000 -p 127.0.0.1:3001:3001 "$old_image"
+          for i in {1..100}; do if curl -fsS --max-time 3 http://127.0.0.1:3001/health >/dev/null && curl -fsS --max-time 3 -H 'x-forwarded-for: 127.0.0.1' -H 'x-forwarded-proto: https' http://127.0.0.1:3000/api/auth/status >/dev/null; then break; fi; sleep 2; done
+          curl -fsS --max-time 5 http://127.0.0.1:3001/health | jq -e '.status == "ok"'
+          docker exec remnawave-db psql -U fixture_admin -d postgres -Atc 'select count(*) from _prisma_migrations where finished_at is not null and rolled_back_at is null' | grep -Fx 170
+          docker exec remnawave-db psql -U fixture_admin -d postgres -Atc "SELECT config::text FROM subscription_page_config WHERE uuid='00000000-0000-0000-0000-000000000000'" > "$RUNNER_TEMP/rwx-legacy-stock.json"
+          python3 - "$RUNNER_TEMP" <<'PY'
+          import copy,json,pathlib,sys
+          p=pathlib.Path(sys.argv[1])
+          legacy=json.loads((p/'rwx-legacy-stock.json').read_text())
+          old=copy.deepcopy(legacy)
+          for platform in ('android','windows'):
+              apps=old['platforms'][platform]['apps']
+              assert sum(a.get('name')=='AntiBS2client' for a in apps)==1
+              old['platforms'][platform]['apps']=[a for a in apps if a.get('name')!='AntiBS2client']
+          assert old['svgLibrary'].pop('AntiBSclient')
+          old['brandingSettings']['title']='Fixture custom title'
+          (p/'rwx-default-old.json').write_text(json.dumps(old))
+          payload=json.dumps(old,ensure_ascii=False)
+          assert '$rwx_fixture$' not in payload
+          (p/'rwx-old-config.sql').write_text(
+              "UPDATE subscription_page_config SET config=$rwx_fixture$"+payload+"$rwx_fixture$::jsonb WHERE uuid='00000000-0000-0000-0000-000000000000';\n"
+              "INSERT INTO subscription_page_config(uuid,name,config,updated_at,created_at) VALUES ('00000000-0000-4000-8000-000000000001','Fixture custom',$rwx_fixture$"+payload+"$rwx_fixture$::jsonb,NOW(),NOW());\n")
+          PY
+          docker stop rwx-v62-app >/dev/null
+          docker exec -i remnawave-db psql -U fixture_admin -d postgres -v ON_ERROR_STOP=1 < "$RUNNER_TEMP/rwx-old-config.sql"
+          docker rm rwx-v62-app >/dev/null
+          docker run -d --name rwx-v62-app --network rwx-v62-net --env-file "$RUNNER_TEMP/app.env" -v rwx-v62-socket:/var/run/valkey -p 127.0.0.1:3000:3000 -p 127.0.0.1:3001:3001 "$IMAGE:$VERSION"
+          for i in {1..100}; do if curl -fsS --max-time 3 http://127.0.0.1:3001/health >/dev/null && curl -fsS --max-time 3 -H 'x-forwarded-for: 127.0.0.1' -H 'x-forwarded-proto: https' http://127.0.0.1:3000/api/auth/status >/dev/null; then break; fi; sleep 2; done
+          curl -fsS --max-time 5 http://127.0.0.1:3001/health | jq -e '.status == "ok"'
+          docker exec remnawave-db psql -U fixture_admin -d postgres -Atc 'select count(*) from _prisma_migrations where finished_at is not null and rolled_back_at is null' | grep -Fx 171
+          docker exec remnawave-db psql -U fixture_admin -d postgres -Atc "SELECT config::text FROM subscription_page_config WHERE uuid='00000000-0000-0000-0000-000000000000'" > "$RUNNER_TEMP/rwx-default-upgraded.json"
+          docker exec remnawave-db psql -U fixture_admin -d postgres -Atc "SELECT config::text FROM subscription_page_config WHERE uuid='00000000-0000-4000-8000-000000000001'" > "$RUNNER_TEMP/rwx-custom-upgraded.json"
+          python3 - "$RUNNER_TEMP" <<'PY'
+          import copy,json,pathlib,sys
+          p=pathlib.Path(sys.argv[1])
+          def get(name):return json.loads((p/name).read_text())
+          old=get('rwx-default-old.json')
+          fresh=get('rwx-default-fresh.json')
+          upgraded=get('rwx-default-upgraded.json')
+          custom=get('rwx-custom-upgraded.json')
+          assert custom==old,'Unrelated per-squad config changed'
+          preserved=copy.deepcopy(upgraded)
+          for platform in ('android','windows'):
+              apps=upgraded['platforms'][platform]['apps']
+              matches=[a for a in apps if a.get('name')=='AntiBS2client']
+              assert len(matches)==1
+              original=next(a for a in fresh['platforms'][platform]['apps'] if a.get('name')=='AntiBS2client')
+              assert matches[0]==original
+              preserved['platforms'][platform]['apps']=[a for a in apps if a.get('name')!='AntiBS2client']
+          assert preserved['svgLibrary'].pop('AntiBSclient')==fresh['svgLibrary']['AntiBSclient']
+          assert preserved==old,'Existing Default fields changed outside additive migration'
+          PY
+          docker restart rwx-v62-app >/dev/null
+          for i in {1..100}; do if curl -fsS --max-time 3 http://127.0.0.1:3001/health >/dev/null && curl -fsS --max-time 3 -H 'x-forwarded-for: 127.0.0.1' -H 'x-forwarded-proto: https' http://127.0.0.1:3000/api/auth/status >/dev/null; then break; fi; sleep 2; done
+          curl -fsS --max-time 5 http://127.0.0.1:3001/health | jq -e '.status == "ok"'
+          docker exec remnawave-db psql -U fixture_admin -d postgres -Atc "SELECT config::text FROM subscription_page_config WHERE uuid='00000000-0000-0000-0000-000000000000'" > "$RUNNER_TEMP/rwx-default-reseeded.json"
+          cmp "$RUNNER_TEMP/rwx-default-upgraded.json" "$RUNNER_TEMP/rwx-default-reseeded.json"
+          # A later explicit removal must not be undone by another seed.
+          docker stop rwx-v62-app >/dev/null
+          docker exec -i remnawave-db psql -U fixture_admin -d postgres -v ON_ERROR_STOP=1 <<'SQL'
+          UPDATE subscription_page_config SET config = jsonb_set(
+              jsonb_set(config, '{platforms,android,apps}', (SELECT jsonb_agg(app) FROM jsonb_array_elements(config #> '{platforms,android,apps}') app WHERE app->>'name' <> 'AntiBS2client')),
+              '{platforms,windows,apps}', (SELECT jsonb_agg(app) FROM jsonb_array_elements(config #> '{platforms,windows,apps}') app WHERE app->>'name' <> 'AntiBS2client')) #- '{svgLibrary,AntiBSclient}'
+          WHERE uuid='00000000-0000-0000-0000-000000000000';
+          SQL
+          docker start rwx-v62-app >/dev/null
+          for i in {1..100}; do if curl -fsS --max-time 3 http://127.0.0.1:3001/health >/dev/null && curl -fsS --max-time 3 -H 'x-forwarded-for: 127.0.0.1' -H 'x-forwarded-proto: https' http://127.0.0.1:3000/api/auth/status >/dev/null; then break; fi; sleep 2; done
+          curl -fsS --max-time 5 http://127.0.0.1:3001/health | jq -e '.status == "ok"'
+          docker exec remnawave-db psql -U fixture_admin -d postgres -Atc "SELECT config::text FROM subscription_page_config WHERE uuid='00000000-0000-0000-0000-000000000000'" > "$RUNNER_TEMP/rwx-default-removed.json"
+          cmp "$RUNNER_TEMP/rwx-default-old.json" "$RUNNER_TEMP/rwx-default-removed.json" || python3 - "$RUNNER_TEMP" <<'PY'
+          import json,pathlib,sys
+          p=pathlib.Path(sys.argv[1])
+          assert json.loads((p/'rwx-default-old.json').read_text())==json.loads((p/'rwx-default-removed.json').read_text())
+          PY
+          echo V62_ANTIBS_DEFAULT_MIGRATION_OK
+          echo V62_FRESH_INSTALL_SMOKE_OK
+      - name: Package verified image and source revisions (no registry or release publication)
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/release"; mkdir -p "$d"
+          docker image inspect "$IMAGE:$VERSION" --format '{{.Id}}' > "$d/IMAGE_ID.txt"
+          printf '%s\n' "backend=$BACKEND_COMMIT" "frontend=$FRONTEND_COMMIT" "arch=linux/amd64" > "$d/SOURCES.txt"
+          cp frontend-v62.zip "$d/remnawave-frontend.zip"
+          docker save "$IMAGE:$VERSION" | gzip -n -1 > "$d/image-$VERSION-linux-amd64.tar.gz"
+          gzip -t "$d/image-$VERSION-linux-amd64.tar.gz"
+          (cd "$d" && sha256sum ./*.tar.gz ./*.zip IMAGE_ID.txt SOURCES.txt > SHA256SUMS.txt)
+      - name: Upload candidate artifact for independent verification
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: rc6-backend-candidate-linux-amd64
+          path: ${{ runner.temp }}/release/*
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
