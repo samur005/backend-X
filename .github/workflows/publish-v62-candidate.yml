@@ -10,7 +10,7 @@ concurrency:
   group: rwx-v62-backend-candidate
   cancel-in-progress: false
 env:
-  VERSION: 3.4.11-x.37-v62-rc3
+  VERSION: 3.4.11-x.37-v62-rc4
   IMAGE: ghcr.io/samur005/backend-x
   BACKEND_COMMIT: 278b6e41f9d3f883339dfbc3342f6ac700dee58b
   FRONTEND_COMMIT: e57b4d246753480497d4cbe0583ec6d03d03cb21
@@ -95,7 +95,9 @@ jobs:
           for i in {1..150}; do if [ "$(docker inspect -f '{{.State.Running}}' rwx-v62-app)" != true ]; then echo "Candidate process exited before readiness" >&2; exit 1; fi; if curl -fsS --max-time 3 http://127.0.0.1:3001/health >/dev/null && curl -fsS --max-time 3 -H "x-forwarded-for: 127.0.0.1" -H "x-forwarded-proto: https" http://127.0.0.1:3000/api/auth/status >/dev/null; then break; fi; sleep 2; done
           curl -fsS --max-time 5 http://127.0.0.1:3001/health | jq -e '.status == "ok"'
           curl -fsS --max-time 5 -H "x-forwarded-for: 127.0.0.1" -H "x-forwarded-proto: https" http://127.0.0.1:3000/api/auth/status | jq -e '.response != null'
-          curl -fsS --max-time 5 -H "x-forwarded-for: 127.0.0.1" -H "x-forwarded-proto: https" http://127.0.0.1:3000/ | grep -q '<html'
+          curl -fsS --max-time 5 -H "x-forwarded-for: 127.0.0.1" -H "x-forwarded-proto: https" http://127.0.0.1:3000/ -o "$RUNNER_TEMP/frontend-smoke.html"
+          grep -q '<html' "$RUNNER_TEMP/frontend-smoke.html"
+          test "$(find prisma/migrations -mindepth 1 -maxdepth 1 -type d | wc -l)" = 170
           docker exec remnawave-db psql -U fixture_admin -d postgres -Atc 'select count(*) from _prisma_migrations where finished_at is not null and rolled_back_at is null' | grep -Fx 170
           echo V62_FRESH_INSTALL_SMOKE_OK
       - name: Publish only this verified candidate or image archive
