@@ -105,9 +105,9 @@ export class QueryNodesQueueProcessor extends WorkerHost implements OnApplicatio
                     const ipsListResponse = await this.axios.getIpsList(
                         { userId: job.data.userId.toString() },
                         {
+                            nodeUuid: node.uuid,
                             address: node.address,
                             port: node.port,
-                            proxyUrl: node.proxyUrl,
                         },
                     );
 
@@ -191,9 +191,9 @@ export class QueryNodesQueueProcessor extends WorkerHost implements OnApplicatio
             }
 
             const result = await this.axios.getUsersIpsList({
+                nodeUuid: nodeResult.response.uuid,
                 address: nodeResult.response.address,
                 port: nodeResult.response.port,
-                proxyUrl: nodeResult.response.proxyUrl,
             });
 
             if (!result.isOk) {
@@ -243,9 +243,9 @@ export class QueryNodesQueueProcessor extends WorkerHost implements OnApplicatio
             const result = await this.axios.getGeocheck(
                 { ip, interface: networkInterface },
                 {
+                    nodeUuid: nodeResult.response.uuid,
                     address: nodeResult.response.address,
                     port: nodeResult.response.port,
-                    proxyUrl: nodeResult.response.proxyUrl,
                 },
             );
 
@@ -284,9 +284,9 @@ export class QueryNodesQueueProcessor extends WorkerHost implements OnApplicatio
             }
 
             const result = await this.axios.getUsersIpsList({
+                nodeUuid: nodeResult.response.uuid,
                 address: nodeResult.response.address,
                 port: nodeResult.response.port,
-                proxyUrl: nodeResult.response.proxyUrl,
             });
 
             if (!result.isOk || !result.response.users.length) {

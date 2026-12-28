@@ -9,6 +9,8 @@ const AUTO_TAG = 'rw-client-auto';
 const FOUR_G = /(?:^|[^a-z0-9])4g(?:$|[^a-z0-9])/i;
 type RoutingRule = Record<string, unknown>;
 type AutoTemplate = XrayJsonConfig & {
+    dns?: { servers?: unknown[] };
+    inbounds?: Array<{ tag?: string; protocol?: string }>;
     routing?: { rules?: RoutingRule[]; balancers?: Record<string, unknown>[] };
     burstObservatory?: Record<string, unknown>;
     observatory?: Record<string, unknown>;
@@ -40,6 +42,38 @@ export function withoutClientAutoBalancer(template: XrayJsonConfig): XrayJsonCon
     if (!template.remnawave || !('autoBalancer' in template.remnawave || 'autoBalancerSettings' in template.remnawave)) return template;
     const { remnawave: { autoBalancer: _, autoBalancerSettings: __, ...injector }, ...base } = template;
     return Object.keys(injector).length ? { ...base, remnawave: injector } : base;
+}
+
+// The Android VPN exposes the underlying network DNS to Xray. A full
+// JSON auto profile must intercept DNS from the local application inbounds,
+// not send private router DNS addresses through the remote proxy. Do not
+// affect the ordinary template or recurse on Xray's own DNS requests.
+function addAutoDnsRoute(base: AutoTemplate, legacy: Outbound[], rules: RoutingRule[]) {
+    const localTags = (base.inbounds ?? [])
+        .filter((inbound) => ['socks', 'http', 'mixed', 'tun'].includes(inbound.protocol ?? ''))
+        .map((inbound) => inbound.tag)
+        .filter((tag): tag is string => typeof tag === 'string' && tag.length > 0);
+    if (!Array.isArray(base.dns?.servers) || !base.dns.servers.length || !localTags.length) {
+        return { legacy, rules };
+    }
+    const dnsOutbounds = legacy.filter((outbound) => outbound.protocol === 'dns');
+    // Preserve explicit DNS routing, including port ranges containing 53,
+    // instead of silently overriding a custom template's policy.
+    const includes53 = (port: unknown) => String(port ?? '').split(',').some((part) => {
+        const match = part.trim().match(/^(\d+)(?:-(\d+))?$/);
+        return !!match && Number(match[1]) <= 53 && Number(match[2] ?? match[1]) >= 53;
+    });
+    if (rules.some((rule) => includes53(rule.port) ||
+        dnsOutbounds.some((outbound) => outbound.tag === rule.outboundTag))) return { legacy, rules };
+    const named = legacy.find((outbound) => outbound.tag === 'dns-out');
+    if (named && named.protocol !== 'dns') return { legacy, rules };
+    const tag = named?.tag ?? 'dns-out';
+    const withDns = named ? legacy : [...legacy, { tag, protocol: 'dns', settings: {} }];
+    const interception = {
+        type: 'field', inboundTag: [...new Set([...localTags, 'dns-in'])],
+        port: '53', outboundTag: tag,
+    };
+    return { legacy: withDns, rules: [interception, ...rules] };
 }
 
 export function buildClientAutoBalancer(
@@ -100,10 +134,11 @@ export function buildClientAutoBalancer(
         const { outboundTag: _, ...rest } = rule;
         return { ...rest, balancerTag: AUTO_TAG };
     });
+    const supportedDns = addAutoDnsRoute(base, legacy, rebalancedRules);
     return {
         ...base,
         remarks: name,
-        outbounds: [...pool, ...legacy],
+        outbounds: [...pool, ...supportedDns.legacy],
         burstObservatory: {
             ...(base.burstObservatory ?? {}),
             subjectSelector: tags,
@@ -124,7 +159,7 @@ export function buildClientAutoBalancer(
                     fallbackTag: 'proxy',
                 },
             ],
-            rules: [...rebalancedRules, { type: 'field', network: 'tcp,udp', balancerTag: AUTO_TAG }],
+            rules: [...supportedDns.rules, { type: 'field', network: 'tcp,udp', balancerTag: AUTO_TAG }],
         },
     } as AutoTemplate;
 }

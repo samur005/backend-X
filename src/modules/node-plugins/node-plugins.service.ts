@@ -280,9 +280,9 @@ export class NodePluginService {
                                 ips: dto.command.ips,
                             },
                             node: {
+                                nodeUuid: node.uuid,
                                 address: node.address,
                                 port: node.port,
-                                proxyUrl: node.proxyUrl,
                             },
                         });
                     }
@@ -294,9 +294,9 @@ export class NodePluginService {
                                 ips: dto.command.ips,
                             },
                             node: {
+                                nodeUuid: node.uuid,
                                 address: node.address,
                                 port: node.port,
-                                proxyUrl: node.proxyUrl,
                             },
                         });
                     }
@@ -305,9 +305,9 @@ export class NodePluginService {
                     for (const node of nodes) {
                         await this.nodeQueuesService.recreateTables({
                             node: {
+                                nodeUuid: node.uuid,
                                 address: node.address,
                                 port: node.port,
-                                proxyUrl: node.proxyUrl,
                             },
                         });
                     }

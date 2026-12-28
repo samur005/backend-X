@@ -8,6 +8,7 @@ import utc from 'dayjs/plugin/utc';
 import { Redis } from 'ioredis';
 
 import { getRedisConnectionOptions } from '@common/utils';
+import { readRestoreCacheSeedGuard, verifyRestoreCacheSeedGuard } from './restore-seed-guard';
 
 import {
     checkupExternalSquads,
@@ -69,25 +70,45 @@ async function checkDatabaseConnection() {
 }
 
 async function clearRedis() {
-    logger.start('Clearing Redis...');
-
-    try {
+    // Restore guard is checked OUTSIDE the ordinary best-effort FLUSHDB
+    // catch. A present but invalid guard is fatal, not permission to flush.
+    const guard = readRestoreCacheSeedGuard(process.env.REDIS_DB);
+    const options = () => ({
+        ...getRedisConnectionOptions(
+            process.env.REDIS_SOCKET,
+            process.env.REDIS_HOST,
+            process.env.REDIS_PORT ? parseInt(process.env.REDIS_PORT) : undefined,
+            'ioredis',
+        ),
+        port: parseInt(process.env.REDIS_PORT || '6379', 10),
+        db: parseInt(process.env.REDIS_DB || '1', 10),
+        password: process.env.REDIS_PASSWORD || undefined,
+        username: process.env.REDIS_USERNAME || undefined,
+    });
+    if (guard) {
         const redis = new Redis({
-            ...getRedisConnectionOptions(
-                process.env.REDIS_SOCKET,
-                process.env.REDIS_HOST,
-                process.env.REDIS_PORT ? parseInt(process.env.REDIS_PORT) : undefined,
-                'ioredis',
-            ),
-            port: parseInt(process.env.REDIS_PORT || '6379', 10),
-            db: parseInt(process.env.REDIS_DB || '1', 10),
-            password: process.env.REDIS_PASSWORD || undefined,
-            username: process.env.REDIS_USERNAME || undefined,
+            ...options(), lazyConnect: true, connectTimeout: 5000,
+            commandTimeout: 5000, maxRetriesPerRequest: 1, retryStrategy: () => null,
         });
-
+        try {
+            await redis.connect();
+            await verifyRestoreCacheSeedGuard(guard, redis);
+            await redis.quit();
+            logger.success('Restore cache preserved (verified guard)');
+        } catch {
+            // Fixed redacted error only; seedAll will fail startup.
+            throw new Error('Restore cache seed guard invalid or unverified');
+        } finally {
+            redis.disconnect();
+        }
+        return;
+    }
+    // Ordinary installation/start behavior is unchanged when no guard exists.
+    logger.start('Clearing Redis...');
+    try {
+        const redis = new Redis(options());
         await redis.flushdb();
         await redis.quit();
-
         logger.success('Redis cleared');
     } catch (error) {
         logger.error('Redis clearing error:', error);

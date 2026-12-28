@@ -72,6 +72,8 @@ async function bootstrap(): Promise<void> {
 
     app.enableShutdownHooks();
 
+    // Fail before scheduler/processor bootstrap; never swallow missing ledger.
+    await app.get(AxiosService).assertPlainRecoveryAdmissionReady();
     await app.init();
 
     const axiosService = app.get(AxiosService);

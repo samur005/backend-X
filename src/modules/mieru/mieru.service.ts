@@ -744,14 +744,14 @@ export class MieruService {
     }
 
     private opts(node: {
+        uuid: string;
         address: string;
         port: number | null;
-        proxyUrl: string | null;
     }): INodeConnectionOpts {
         return {
+            nodeUuid: node.uuid,
             address: node.address,
             port: node.port ?? 0,
-            proxyUrl: node.proxyUrl,
         };
     }
 }

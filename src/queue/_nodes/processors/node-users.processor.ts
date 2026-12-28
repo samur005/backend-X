@@ -36,9 +36,9 @@ export class NodeUsersQueueProcessor extends WorkerHost {
         try {
             const { data, node } = job.data;
             const result = await this.axios.addUser(data, {
+                nodeUuid: node.nodeUuid,
                 address: node.address,
                 port: node.port,
-                proxyUrl: node.proxyUrl,
             });
 
             if (!result.isOk) {
@@ -59,9 +59,9 @@ export class NodeUsersQueueProcessor extends WorkerHost {
             const { data, node } = job.data;
 
             const result = await this.axios.deleteUser(data, {
+                nodeUuid: node.nodeUuid,
                 address: node.address,
                 port: node.port,
-                proxyUrl: node.proxyUrl,
             });
 
             if (!result.isOk) {

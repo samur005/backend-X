@@ -233,9 +233,26 @@ model Nodes {
   naiveInstance    NaiveInstances?
   sidecarUserTraffic SidecarUserNodeTraffic[]
 
+  rwxManagementRoute RwxManagementRoute?
+
   @@index([id])
+
   @@map("nodes")
 }
+
+// Internal only. SQL migration owns trigger and CAS/enroll functions;
+// never modify route metadata through an ordinary CRUD endpoint.
+model RwxManagementRoute {
+  nodeUuid String @id @map("node_uuid") @db.Uuid
+  identityPin String @unique @map("identity_pin")
+  brokerDigest String @map("broker_digest")
+  generation BigInt @default(0)
+  valid Boolean @default(true)
+  node Nodes @relation(fields: [nodeUuid], references: [uuid], onDelete: Cascade, onUpdate: NoAction)
+
+  @@map("rwx_management_route")
+}
+
 
 model Integrations {
   uuid        String  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid

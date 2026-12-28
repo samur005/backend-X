@@ -53,6 +53,7 @@ export class StartNodeProcessor extends WorkerHost {
     }
 
     async process(job: Job<{ nodeUuid: string; force?: boolean }>) {
+        let connectingNodeUuid: string | null = null;
         try {
             const { nodeUuid, force } = job.data;
 
@@ -100,17 +101,22 @@ export class StartNodeProcessor extends WorkerHost {
                 return;
             }
 
-            await this.commandBus.execute(
+            const connecting = await this.commandBus.execute(
                 new UpdateNodeCommand({
                     uuid: node.uuid,
                     isConnecting: true,
                 }),
             );
+            if (!connecting.isOk) {
+                this.logger.error(`Cannot mark node ${node.uuid} as connecting`);
+                return;
+            }
+            connectingNodeUuid = node.uuid;
 
             const xrayStatusResponse = await this.axios.getNodeHealth({
+                nodeUuid: node.uuid,
                 address: node.address,
                 port: node.port,
-                proxyUrl: node.proxyUrl,
             });
 
             if (!xrayStatusResponse.isOk) {
@@ -161,8 +167,7 @@ export class StartNodeProcessor extends WorkerHost {
                 );
 
                 if (!getNodePluginResult.isOk) {
-                    this.logger.error(`Failed to get node plugin: ${getNodePluginResult.message}`);
-                    return;
+                    throw new Error('Failed to get node plugin');
                 }
                 const { response: nodePlugin } = getNodePluginResult;
                 plugin = {
@@ -177,9 +182,9 @@ export class StartNodeProcessor extends WorkerHost {
                     plugin,
                 },
                 {
+                    nodeUuid: node.uuid,
                     address: node.address,
                     port: node.port,
-                    proxyUrl: node.proxyUrl,
                 },
             );
 
@@ -294,15 +299,14 @@ export class StartNodeProcessor extends WorkerHost {
                     },
                 },
                 {
+                    nodeUuid: node.uuid,
                     address: node.address,
                     port: node.port,
-                    proxyUrl: node.proxyUrl,
                 },
             );
 
-            this.logger.log(`Started node in ${formatExecutionTime(reqStartTime)}`);
-
             if (!startNodeResult.isOk) {
+                this.logger.warn(`Node start request failed after ${formatExecutionTime(reqStartTime)}`);
                 await this.commandBus.execute(
                     new UpdateNodeCommand({
                         uuid: node.uuid,
@@ -317,6 +321,11 @@ export class StartNodeProcessor extends WorkerHost {
             }
 
             const nodeResponse = startNodeResult.response;
+            if (nodeResponse.isStarted) {
+                this.logger.log(`Started node in ${formatExecutionTime(reqStartTime)}`);
+            } else {
+                this.logger.warn(`Node core did not start after ${formatExecutionTime(reqStartTime)}`);
+            }
 
             await this.rawCacheService.setMany([
                 {
@@ -365,6 +374,22 @@ export class StartNodeProcessor extends WorkerHost {
             return;
         } catch (error) {
             this.logger.error(`Error handling "${NODES_JOB_NAMES.START_NODE}" job: ${error}`);
+            if (connectingNodeUuid) {
+                try {
+                    const current = await this.queryBus.execute(new GetNodeByUuidQuery(connectingNodeUuid));
+                    if (current.isOk && current.response.isConnecting) {
+                        await this.commandBus.execute(new UpdateNodeCommand({
+                            uuid: connectingNodeUuid,
+                            isConnecting: false,
+                            isConnected: false,
+                            lastStatusMessage: 'Node startup failed',
+                            lastStatusChange: new Date(),
+                        }));
+                    }
+                } catch {
+                    this.logger.error(`Could not clear connecting state for node ${connectingNodeUuid}`);
+                }
+            }
         }
     }
 }

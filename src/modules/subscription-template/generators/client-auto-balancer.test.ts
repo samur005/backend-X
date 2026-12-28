@@ -16,7 +16,7 @@ const template = {
     remarks: '', remnawave: { autoBalancer: true },
     outbounds: [{ tag: 'direct', protocol: 'freedom', settings: {} }],
     routing: { rules: [{ type: 'field', protocol: ['bittorrent'], outboundTag: 'direct' }] },
-} as XrayJsonConfig;
+} as XrayJsonConfig & { routing: { rules: Array<Record<string, unknown>> } };
 const outbound = (h: ResolvedProxyConfig, tag: string) => ({
     protocol: 'vless', settings: {}, tag: 'mapper-overwritten-' + tag, id: h.metadata.uuid,
 });
@@ -154,4 +154,38 @@ test('host overrides with only virtual-entry preferences remain eligible; real i
 test('templates with a routing script must not receive incompatible generated rules', () => {
     const scripted = { ...template, routing: { rules: [], script: 'return true' } } as unknown as XrayJsonConfig;
     assert.equal(buildClientAutoBalancer(scripted, [host('one'), host('two')], outbound), null);
+});
+
+test('auto JSON intercepts local DNS without touching the parent template or pool selection', () => {
+    const local = {
+        ...template,
+        dns: { servers: ['127.0.0.1:5353'] },
+        inbounds: [
+            { tag: 'socks', protocol: 'socks' },
+            { tag: 'http', protocol: 'http' },
+            { tag: 'foreign-inbound', protocol: 'vless' },
+        ],
+    } as XrayJsonConfig;
+    const before = JSON.stringify(local);
+    const auto = buildClientAutoBalancer(local, [host('a'), host('b')], outbound)! as any;
+    assert.equal(JSON.stringify(local), before);
+    assert.deepEqual(auto.outbounds.map((x: any) => x.tag), ['proxy', 'proxy-rw-client-auto-2', 'direct', 'dns-out']);
+    assert.deepEqual(auto.routing.rules[0], { type: 'field', inboundTag: ['socks', 'http', 'dns-in'], port: '53', outboundTag: 'dns-out' });
+    assert.deepEqual(auto.routing.rules[1], template.routing.rules[0]);
+    assert.deepEqual(auto.routing.balancers[0].selector, ['proxy', 'proxy-rw-client-auto-2']);
+});
+test('auto DNS respects existing resolver routes, including port ranges, and avoids tag conflicts', () => {
+    const existing = {
+        ...template, dns: { servers: ['1.1.1.1'] },
+        inbounds: [{ tag: 'socks', protocol: 'socks' }],
+        outbounds: [...template.outbounds, { tag: 'dns-out', protocol: 'dns', settings: {} }],
+        routing: { rules: [{ type: 'field', port: '50-60', outboundTag: 'dns-out' }, ...template.routing.rules] },
+    } as XrayJsonConfig & { routing: { rules: Array<Record<string, unknown>> } };
+    const auto = buildClientAutoBalancer(existing, [host('a'), host('b')], outbound)! as any;
+    assert.equal(auto.outbounds.filter((x: any) => x.tag === 'dns-out').length, 1);
+    assert.deepEqual(auto.routing.rules[0], existing.routing.rules[0]);
+    const conflict = { ...existing, outbounds: [...template.outbounds, { tag: 'dns-out', protocol: 'freedom', settings: {} }], routing: template.routing };
+    const conflictAuto = buildClientAutoBalancer(conflict, [host('a'), host('b')], outbound)! as any;
+    assert.equal(conflictAuto.outbounds.filter((x: any) => x.tag === 'dns-out').length, 1);
+    assert.equal(conflictAuto.routing.rules[0].outboundTag, 'direct');
 });

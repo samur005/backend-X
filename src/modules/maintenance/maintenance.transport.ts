@@ -2,6 +2,7 @@ import type { NextFunction, Request, Response } from 'express';
 import { type ClientRequest, type IncomingMessage, request, type RequestOptions } from 'node:http';
 
 import { ROLE } from '../../../libs/contract/constants/roles/role';
+import { CASCADE_ACTIONS, CASCADE_RELEASE_VERIFIED, validTunnelRequest } from './tunnels.contract';
 
 export const MAINTENANCE_SOCKET = '/run/remnawave-maintenance/ops.sock';
 export const MAINTENANCE_BODY_LIMIT = 16 * 1024;
@@ -17,6 +18,14 @@ const ACTIONS = [
     'components.restart',
     'backup.status',
     'backup.list',
+    'backup.restore.status',
+    'backup.restore.plan',
+    'backup.restore.cache.plan',
+    'backup.restore.cache.status',
+    'backup.restore.cache.apply',
+    'backup.restore.cache.recover',
+    'backup.restore.apply',
+    'backup.restore.recover',
     'backup.create',
     'backup.prune',
     'checker.status',
@@ -45,12 +54,42 @@ const ACTIONS = [
     'ssh.enrollment.status',
     'ssh.enrollment.inspect',
     'ssh.enrollment.apply',
+    'warp.status',
+    'warp.check',
+    'warp.plan',
+    'warp.apply',
+    'warp.recover',
+    'subscriptionpage.status',
+    'subscriptionpage.plan',
+    'subscriptionpage.apply',
+    'subscriptionpage.recover',
+    'subscriptionrules.status',
+    'subscriptionrules.plan',
+    'subscriptionrules.apply',
+    'subscriptionrules.recover',
+    'telegram.status',
+    'telegram.configure',
+    'telegram.test',
+    'telegram.send',
+    'telegram.age.install',
+    'telegram.proxy.save',
+    'telegram.proxy.start',
+    'telegram.proxy.stop',
+    'telegram.proxy.remove',
+    'telegram.proxy.test',
+    ...CASCADE_ACTIONS,
 ] as const;
 
 export type MaintenanceAction = (typeof ACTIONS)[number];
-const ALLOWED_ACTIONS = new Set<string>(ACTIONS);
+const CACHE_MIGRATION_TRANSPORT_WRITES_ENABLED: boolean = false;
+const cascadeActions = new Set<string>(CASCADE_ACTIONS);
+const ALLOWED_ACTIONS = new Set<string>(ACTIONS.filter(action => CASCADE_RELEASE_VERIFIED || !cascadeActions.has(action)));
 
 const CONFIRM_ACTIONS = new Set<MaintenanceAction>([
+    'backup.restore.cache.apply',
+    'backup.restore.cache.recover',
+    'backup.restore.apply',
+    'backup.restore.recover',
     'components.restart',
     'backup.create',
     'backup.prune',
@@ -65,7 +104,32 @@ const CONFIRM_ACTIONS = new Set<MaintenanceAction>([
     'ssh.enrollment.apply',
     'nodeinstall.apply',
     'nodeinstall.recover',
+    'warp.apply',
+    'warp.recover',
+    'subscriptionpage.apply',
+    'subscriptionpage.recover',
+    'subscriptionrules.apply',
+    'subscriptionrules.recover',
+    'telegram.configure',
+    'telegram.test',
+    'telegram.send',
+    'telegram.age.install',
+    'telegram.proxy.save',
+    'telegram.proxy.start',
+    'telegram.proxy.stop',
+    'telegram.proxy.remove',
+    'telegram.proxy.test',
+    'tunnels.cascade.apply',
+    'tunnels.cascade.recover',
 ]);
+
+// Independent release gate: the host also refuses write capabilities until
+// exact live restore qualification. Merely sending a valid request cannot
+// enable either implementation or bypass the admin transport.
+export const RESTORE_TRANSPORT_WRITES_ENABLED: boolean = false;
+const RESTORE_WRITES = new Set<MaintenanceAction>(['backup.restore.apply','backup.restore.recover']);
+const RESTORE_PLAN_ID = /^[a-f0-9]{16}$(?![\s\S])/;
+const RESTORE_ARCHIVE_SHA = /^[a-f0-9]{64}$(?![\s\S])/;
 
 export const VALID_BACKUP_ID = /^rwx-\d{8}T\d{6}Z-[a-f0-9]{12}\.tar\.gz$(?![\s\S])/;
 
@@ -147,6 +211,110 @@ function validateSshEnrollment(action: MaintenanceAction, payload: JsonRecord): 
         throw new MaintenanceInputError('Invalid SSH enrollment credentials or fingerprint');
 }
 
+const WARP_ACTIONS = new Set<MaintenanceAction>(['warp.status','warp.check','warp.plan','warp.apply','warp.recover']);
+function validateWarp(action: MaintenanceAction, payload: JsonRecord): void {
+    if (!WARP_ACTIONS.has(action)) return;
+    const field = action === 'warp.apply' ? 'planId' : action === 'warp.recover' ? 'operationId' : 'nodeUuid';
+    const fields = action === 'warp.plan'
+        ? ['nodeUuid','operation','active','autostart','watchdogMinutes','domains','inbounds'] : [field];
+    if (Object.keys(payload).length !== fields.length || Object.keys(payload).some(k => !fields.includes(k)))
+        throw new MaintenanceInputError('Invalid WARP fields');
+    if (field !== 'nodeUuid') {
+        if (typeof payload[field] !== 'string' || !/^[a-f0-9]{32}$/.test(payload[field]))
+            throw new MaintenanceInputError('Invalid WARP identifier');
+        return;
+    }
+    if (typeof payload.nodeUuid !== 'string' || !SSH_NODE_UUID.test(payload.nodeUuid))
+        throw new MaintenanceInputError('Invalid WARP node');
+    if (action !== 'warp.plan') return;
+    if (typeof payload.operation !== 'string' || !['service','restart','route-add','route-update','route-remove'].includes(payload.operation) ||
+        typeof payload.active !== 'boolean' || typeof payload.autostart !== 'boolean' ||
+        typeof payload.watchdogMinutes !== 'number' || ![0,5,10,15,30].includes(payload.watchdogMinutes) ||
+        !Array.isArray(payload.domains) || payload.domains.length > 32 ||
+        !payload.domains.every(d => typeof d === 'string' && d.length <= 253 && /^[a-z0-9.-]+$/.test(d)) ||
+        !Array.isArray(payload.inbounds) || payload.inbounds.length > 64 ||
+        !payload.inbounds.every(i => typeof i === 'string' && SSH_NODE_UUID.test(i)))
+        throw new MaintenanceInputError('Invalid WARP settings');
+    if ((payload.operation === 'route-add' || payload.operation === 'route-update') ? !(payload.domains.length && payload.inbounds.length) : !!(payload.domains.length || payload.inbounds.length))
+        throw new MaintenanceInputError('Invalid WARP route');
+}
+
+const SUBSCRIPTION_OPERATION_ID = /^[a-f0-9]{32}$(?![\s\S])/;
+const SUBSCRIPTION_LEGACY_BACKUP = /^rules-\d{8}-\d{6}\.json$(?![\s\S])/;
+function validateSubscriptionOperation(action: MaintenanceAction, p: JsonRecord): void {
+    if (!action.startsWith('subscriptionpage.') && !action.startsWith('subscriptionrules.')) return;
+    const exact = (keys: string[]) => Object.keys(p).length === keys.length && keys.every(k => Object.hasOwn(p, k));
+    let valid = false;
+    if (action.endsWith('.status')) valid = exact([]);
+    else if (action.endsWith('.apply')) valid = exact(['planId']) && typeof p.planId === 'string' && SUBSCRIPTION_OPERATION_ID.test(p.planId);
+    else if (action.endsWith('.recover')) valid = exact(['operationId']) && typeof p.operationId === 'string' && SUBSCRIPTION_OPERATION_ID.test(p.operationId);
+    else if (action === 'subscriptionpage.plan') valid = exact(['target']) && typeof p.target === 'string' && ['standard','orion','dark_premium','light_glass','color_modern'].includes(p.target);
+    else if (action === 'subscriptionrules.plan') {
+        valid = exact(['preset','disablePaths','serveJson','hwidEnabled','hwidLimit','restoreId']) &&
+            typeof p.preset === 'string' && ['unchanged','standard','strict','allow_all'].includes(p.preset) &&
+            [p.disablePaths,p.serveJson,p.hwidEnabled].every(v => v === null || typeof v === 'boolean') &&
+            (p.hwidLimit === null || (typeof p.hwidLimit === 'number' && Number.isInteger(p.hwidLimit) && p.hwidLimit >= 1 && p.hwidLimit <= 20)) &&
+            (p.restoreId === null || (typeof p.restoreId === 'string' &&
+                (SUBSCRIPTION_OPERATION_ID.test(p.restoreId) || SUBSCRIPTION_LEGACY_BACKUP.test(p.restoreId)) &&
+                p.preset === 'unchanged' && [p.disablePaths,p.serveJson,p.hwidEnabled,p.hwidLimit].every(v => v === null)));
+    }
+    if (!valid) throw new MaintenanceInputError('Invalid subscription operation fields');
+}
+
+const TELEGRAM_ACTIONS = new Set<MaintenanceAction>(['telegram.status','telegram.configure','telegram.test','telegram.send',
+    'telegram.age.install','telegram.proxy.save','telegram.proxy.start','telegram.proxy.stop','telegram.proxy.remove','telegram.proxy.test']);
+function validateTelegram(action: MaintenanceAction, p: JsonRecord): void {
+    if (!TELEGRAM_ACTIONS.has(action)) return;
+    const exact = (keys:string[]) => Object.keys(p).length === keys.length && keys.every(k=>Object.hasOwn(p,k));
+    const text = (value:unknown):value is string => typeof value === 'string' && Buffer.byteLength(value,'utf8') <= 255 && !/[\x00-\x1f\x7f]/.test(value);
+    let valid = false;
+    if(action==='telegram.configure') valid=exact(['token','chatId','recipient','intervalHours','scheduleEnabled']) &&
+        (p.token === null || typeof p.token==='string' && /^[0-9]{5,16}:[A-Za-z0-9_-]{20,100}$(?![\s\S])/.test(p.token)) &&
+        typeof p.chatId==='string' && /^-?[1-9][0-9]{0,18}$(?![\s\S])/.test(p.chatId) &&
+        typeof p.recipient==='string' && /^age1[023456789acdefghjklmnpqrstuvwxyz]{58}$(?![\s\S])/.test(p.recipient) &&
+        [6,12,24,48,168].includes(p.intervalHours as number) && typeof p.scheduleEnabled==='boolean';
+    else if(action==='telegram.proxy.save') valid=exact(['mode','host','port','username','password','nodeUuid']) &&
+        ['direct','external','ssh'].includes(p.mode as string) && text(p.host) && text(p.username) && (p.password===null || text(p.password)) &&
+        typeof p.port==='number' && Number.isInteger(p.port) && p.port>=1 && p.port<=65535 && text(p.nodeUuid) &&
+        (p.mode === 'external' ? /^\d{1,3}(\.\d{1,3}){3}$/.test(p.host) && !p.nodeUuid && !p.username.includes(':') :
+            !p.host && !p.username && !p.password && (p.mode==='ssh' ? SSH_NODE_UUID.test(p.nodeUuid) : !p.nodeUuid));
+    else if(action==='telegram.send') valid=exact(['backupId']) && (p.backupId===null || typeof p.backupId==='string' && VALID_BACKUP_ID.test(p.backupId));
+    else valid=exact([]);
+    if(!valid) throw new MaintenanceInputError('Invalid Telegram backup or SOCKS5 settings');
+}
+
+export function validateRestorePayload(action: MaintenanceAction, p: JsonRecord): void {
+    const exact = (keys: string[]) => Object.keys(p).length === keys.length && keys.every(k=>Object.hasOwn(p,k));
+    const validPlanId = () => typeof p.restorePlanId === 'string' && RESTORE_PLAN_ID.test(p.restorePlanId);
+    if (action === 'backup.restore.status') {
+        if (!exact([]) && !(exact(['restorePlanId']) && validPlanId()))
+            throw new MaintenanceInputError('Invalid restore status fields');
+    } else if (action === 'backup.restore.cache.status') {
+        if (!exact([]) && !(exact(['migrationPlanId']) && typeof p.migrationPlanId === 'string' && RESTORE_PLAN_ID.test(p.migrationPlanId)))
+            throw new MaintenanceInputError('Invalid cache migration status fields');
+    } else if (action === 'backup.restore.cache.apply') {
+        if (!exact(['migrationPlanId','migrationPlanSha256']) || typeof p.migrationPlanId !== 'string' || !RESTORE_PLAN_ID.test(p.migrationPlanId) ||
+            typeof p.migrationPlanSha256 !== 'string' || !RESTORE_ARCHIVE_SHA.test(p.migrationPlanSha256))
+            throw new MaintenanceInputError('Invalid cache migration confirmation fields');
+    } else if (action === 'backup.restore.cache.recover') {
+        if (!exact(['migrationPlanId']) || typeof p.migrationPlanId !== 'string' || !RESTORE_PLAN_ID.test(p.migrationPlanId))
+            throw new MaintenanceInputError('Invalid cache migration recovery fields');
+    } else if (action === 'backup.restore.cache.plan') {
+        if (!exact([])) throw new MaintenanceInputError('Invalid cache prerequisite plan fields');
+    } else if (action === 'backup.restore.plan') {
+        if (!exact(['backupId'])) throw new MaintenanceInputError('Invalid restore plan fields');
+        validateBackupId(p.backupId);
+    } else if (action === 'backup.restore.apply') {
+        if (!exact(['backupId','sha256','restorePlanId']) || !validPlanId() ||
+            typeof p.sha256 !== 'string' || !RESTORE_ARCHIVE_SHA.test(p.sha256))
+            throw new MaintenanceInputError('Invalid restore confirmation fields');
+        validateBackupId(p.backupId);
+    } else if (action === 'backup.restore.recover') {
+        if (!exact(['restorePlanId']) || !validPlanId())
+            throw new MaintenanceInputError('Invalid restore recovery fields');
+    }
+}
+
 export function validateMaintenanceRequest(input: unknown): MaintenanceRequest {
     if (!isRecord(input)) throw new MaintenanceInputError('Invalid maintenance request');
     if (Object.keys(input).some((key) => !['action', 'payload', 'confirm'].includes(key))) {
@@ -171,7 +339,17 @@ export function validateMaintenanceRequest(input: unknown): MaintenanceRequest {
         payload: (input.payload ?? {}) as JsonRecord,
         confirm: input.confirm === true,
     };
+    if (cascadeActions.has(action) && !validTunnelRequest(action, normalized.payload, normalized.confirm))
+        throw new MaintenanceInputError('Invalid cascade request');
     validateSshEnrollment(action, normalized.payload);
+    validateWarp(action, normalized.payload);
+    validateSubscriptionOperation(action, normalized.payload);
+    validateRestorePayload(action, normalized.payload);
+    if ((action === 'backup.restore.cache.apply' || action === 'backup.restore.cache.recover') && !CACHE_MIGRATION_TRANSPORT_WRITES_ENABLED)
+        throw new MaintenanceInputError('Cache migration write action is not released');
+    if (RESTORE_WRITES.has(action) && RESTORE_TRANSPORT_WRITES_ENABLED !== true)
+        throw new MaintenanceInputError('Restore write action is not released');
+    validateTelegram(action, normalized.payload);
     let encoded: string;
     try {
         encoded = JSON.stringify(normalized);

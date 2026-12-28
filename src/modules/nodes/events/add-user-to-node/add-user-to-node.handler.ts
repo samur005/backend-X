@@ -125,9 +125,9 @@ export class AddUserToNodeHandler implements IEventHandler<AddUserToNodeEvent> {
                             },
                         },
                         node: {
+                            nodeUuid: node.uuid,
                             address: node.address,
                             port: node.port,
-                            proxyUrl: node.proxyUrl,
                         },
                     });
 
@@ -137,9 +137,9 @@ export class AddUserToNodeHandler implements IEventHandler<AddUserToNodeEvent> {
                 await this.nodesQueuesService.addUserToNode({
                     data: filteredData,
                     node: {
+                        nodeUuid: node.uuid,
                         address: node.address,
                         port: node.port,
-                        proxyUrl: node.proxyUrl,
                     },
                 });
             }

@@ -108,9 +108,9 @@ export class ConnectionsService {
                                 userIds: dto.dropBy.userIds.map((userId) => userId.toString()),
                             },
                             node: {
+                                nodeUuid: node.uuid,
                                 address: node.address,
                                 port: node.port,
-                                proxyUrl: node.proxyUrl,
                             },
                         });
                     }
@@ -123,9 +123,9 @@ export class ConnectionsService {
                                 ips: dto.dropBy.ipAddresses,
                             },
                             node: {
+                                nodeUuid: node.uuid,
                                 address: node.address,
                                 port: node.port,
-                                proxyUrl: node.proxyUrl,
                             },
                         });
                     }

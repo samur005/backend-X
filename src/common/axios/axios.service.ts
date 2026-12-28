@@ -1,3 +1,18 @@
+import { PlainRecoveryLedger } from '../management/plain-recovery-ledger';
+import { classifyPlainAdmission } from './plain-recovery-admission';
+import {assertRuntimeWriterFenceQualified} from '../management/local-admission';
+import {createHash,createPublicKey,X509Certificate} from 'node:crypto';
+import {PrismaService} from '../database/prisma.service';
+import {LegacyRotationManager,LegacySession} from './legacy-rotation-manager';
+import {LegacyRotationRepository} from './legacy-rotation-repository';
+import {PrivateLegacyRotationProof} from './legacy-rotation-proof';
+import { ScopedActivationManager } from './scoped-activation';
+import { PrivateScopedActivationProof } from './scoped-activation-proof';
+import { PrivateIsolatedCredentials } from './isolated-credentials';
+import { IsolatedScope,isolatedScopeValid } from './isolated-scope';
+import type { ProbeTarget,HealthState } from './managed-route-core';
+import { DiagnosticManager } from './managed-diagnostics';
+import { PrivateCandidates } from './managed-candidate-attestation';
 import { ERRORS } from '@contract/constants';
 import axios, {
     AxiosError,
@@ -60,6 +75,28 @@ import {
     NODE_MIERU_ROUTES,
 } from './mieru-node.contract';
 import { MtlsSocksProxyAgent } from './mtls-agent';
+import { ManagedRouteManager, SelectedRoute, Snapshot } from './managed-route-core';
+import { MANAGED_ROUTE_GUARD_VERSION } from './managed-fleet-preflight';
+import { ManagedRouteRepository } from './managed-route-repository';
+import { ManagedLifecycleRepository } from './managed-lifecycle-repository';
+import { LifecycleManager } from './managed-lifecycle';
+import { PrivateAttestations } from './managed-lifecycle-attestation';
+import { ManagedBrokerProvider } from './managed-broker-provider';
+import { PlainPrivateClaimRouteRunner } from './plain-private-route-runner';
+import { PlainInitialCommissionSession,type CommissionSessionApproval } from './plain-initial-commission';
+import {MixedPrivateReconciler} from '../management/mixed-private-reconciler';
+import {MixedRecoveryLedger,type MixedClaimSnapshot} from '../management/mixed-recovery-ledger';
+import {MixedReceiptCustody} from '../management/mixed-receipt-custody';
+import type {MixedRuntimeReceipt} from '../management/mixed-runtime-receipt';
+import type {MixedIsolatedScope} from './mixed-isolated-scope';
+import {PrivateMixedIsolatedCredentials} from './mixed-isolated-credentials';
+import {MixedPrivateRouteRunner} from './mixed-private-route-runner';
+import {PlainPrivateReconciler} from '../management/plain-private-reconciler';
+import {PlainReceiptCustody} from '../management/plain-receipt-custody';
+import {PlainProfileGeneration} from '../management/plain-profile-generation';
+import type {PlainAppliedReceipt} from '../management/plain-vless-recovery';
+import { createPinnedAgent, probePinnedHealth } from './managed-health-transport';
+
 import {
     INodeOlcrtcGenerateRoomRequest,
     INodeOlcrtcGenerateRoomResponse,
@@ -103,15 +140,30 @@ const ZSTD_OPTIONS: ZstdOptions = {
 export class AxiosService {
     private readonly logger = new Logger(AxiosService.name);
 
-    public axiosInstance: AxiosInstance;
+    private axiosInstance: AxiosInstance;
     private mtlsOptions: IMtlsOptions;
     private servername: string | undefined;
+    private sharedJwtPublicKey: string | undefined;
+    private readonly isolatedCredentials=new PrivateIsolatedCredentials();
+    private readonly managedRoutes: ManagedRouteManager;
+    private readonly plainRecoveryLedger:PlainRecoveryLedger;
+    // Deliberately OFF. Reserved/held plain nodes refuse ordinary mutations
+    // until the private scheduler/transport and fleet gate are qualified.
+    private readonly plainRecoveryQualified=false;
     private readonly socksAgentCache = new Map<string, MtlsSocksProxyAgent>();
 
     constructor(
         private readonly commandBus: CommandBus,
         private readonly configService: TypedConfigService,
+        routeStore: ManagedRouteRepository,
+        private readonly brokerProvider: ManagedBrokerProvider,
+        private readonly lifecycleStore: ManagedLifecycleRepository,
+        private readonly prisma:PrismaService,
     ) {
+        this.plainRecoveryLedger=new PlainRecoveryLedger(prisma);
+        this.managedRoutes = new ManagedRouteManager(routeStore, this.brokerProvider, {
+            probe: target => this.probeWithCredentials(target),
+        });
         this.axiosInstance = axios.create({
             timeout: 45_000,
             headers: {
@@ -121,7 +173,14 @@ export class AxiosService {
         });
     }
 
+    public async assertPlainRecoveryAdmissionReady():Promise<void>{
+        await this.plainRecoveryLedger.assertAdmissionReady();
+    }
+
     public async setJwt() {
+        // Main, processors and scheduler all call this before serving work.
+        // Migration and least-privilege admission grants MUST precede rollout.
+        await this.plainRecoveryLedger.assertAdmissionReady();
         try {
             const result = await this.commandBus.execute(new GetNodeJwtCommand());
 
@@ -134,6 +193,7 @@ export class AxiosService {
             const jwt = result.response;
 
             this.axiosInstance.defaults.headers.common['Authorization'] = `Bearer ${jwt.jwtToken}`;
+            this.sharedJwtPublicKey=jwt.jwtPublicKey;
 
             if (this.configService.getOrThrow('SERVICE_SNI_VERIFICATION')) {
                 this.servername = deriveSni(jwt.caCert, jwt.jwtPublicKey);
@@ -166,6 +226,49 @@ export class AxiosService {
         }
     }
 
+    // Private constructor only, intentionally not used by any scheduler,
+    // controller, or route. No route qualification flag toggled.
+    private plainClaimRunner():PlainPrivateClaimRouteRunner {
+        return new PlainPrivateClaimRouteRunner(this.managedRoutes,scope=>this.scopedTransport(scope));
+    }
+    /** Private verified commissioning composition. Existing cross-process
+     * fence remains mandatory; no environment override, API capability or
+     * scheduler arming via this factory. The independent coordinator must
+     * supply actual authorized origin proof, not health-only callback. */
+    public createVerifiedPlainInitialReconciler(approval:CommissionSessionApproval, dataProof:(node:{nodeUuid:string;operationId:string;scopeDigest:string},receipt:PlainAppliedReceipt,deadline:number)=>Promise<boolean>):PlainPrivateReconciler{
+        assertRuntimeWriterFenceQualified();
+        return PlainPrivateReconciler.production(this.plainRecoveryLedger,new PlainReceiptCustody(),new PlainProfileGeneration(this.prisma),
+            new PlainPrivateClaimRouteRunner(this.managedRoutes,scope=>this.scopedTransport(scope),new PlainInitialCommissionSession(approval)),dataProof);
+    }
+    /** Staged private mixed factory. Actual independent fleet fence and root
+     * issuer provisioning are required; do not activate from public UI. */
+    public createVerifiedMixedReconciler(dataProof:(scope:MixedIsolatedScope,snapshot:MixedClaimSnapshot,receipt:MixedRuntimeReceipt,deadline:number)=>Promise<boolean>):MixedPrivateReconciler{
+        assertRuntimeWriterFenceQualified();
+        const credentials=new PrivateMixedIsolatedCredentials();
+        return new MixedPrivateReconciler(new MixedRecoveryLedger(new PlainProfileGeneration(this.prisma)),new MixedReceiptCustody(),
+            new MixedPrivateRouteRunner(this.prisma,this.brokerProvider,async scope=>{
+                if(!this.sharedJwtPublicKey||!this.mtlsOptions?.ca||!this.mtlsOptions.cert)throw Error('Mixed isolated credentials unavailable');
+                const c=await credentials.get(scope,{ca:this.mtlsOptions.ca,cert:this.mtlsOptions.cert,jwtPublicKey:this.sharedJwtPublicKey});
+                return {...c,sni:deriveSni(c.mtls.ca,c.jwtPublicKey)};
+            }),dataProof);
+    }
+    private async scopedTransport(scope:IsolatedScope){
+        if(!this.sharedJwtPublicKey||!this.mtlsOptions?.ca||!this.mtlsOptions.cert)
+            throw Error('Isolated node credentials unavailable');
+        const c=await this.isolatedCredentials.get(scope,{ca:this.mtlsOptions.ca,cert:this.mtlsOptions.cert,jwtPublicKey:this.sharedJwtPublicKey});
+        return {...c,sni:deriveSni(c.mtls.ca,c.jwtPublicKey)};
+    }
+    private async probeWithCredentials(target:ProbeTarget,timeoutMs=15000):Promise<HealthState>{
+        try{
+            if(target.isolatedScope!==undefined&&target.isolatedScope!==null){
+                const scope=target.isolatedScope;
+                if(!isolatedScopeValid(scope,scope.nodeUuid,target.address,target.port)||target.pin!==scope.serverPin)return 'identity_error';
+                const c=await this.scopedTransport(scope);
+                return probePinnedHealth(target,c.authorization,c.mtls,c.sni,timeoutMs);
+            }
+            return probePinnedHealth(target,String(this.axiosInstance.defaults.headers.common['Authorization']??''),this.mtlsOptions,this.servername,timeoutMs);
+        }catch{return 'auth_error';}
+    }
     private resolveAgent(proxyUrl: null | string): https.Agent {
         if (!proxyUrl) {
             return this.axiosInstance.defaults.httpsAgent as https.Agent;
@@ -229,62 +332,143 @@ export class AxiosService {
             timeout,
         } = params;
 
-        const url = this.getNodeUrl(opts.address, path, opts.port);
-        const httpsAgent = this.resolveAgent(opts.proxyUrl);
-
+        // A queue's route/address fields are snapshots only. Missing UUID
+        // (old worker payload) is rejected by routeRequest before any network
+        // IO; deployment must quiesce/drain old workers before enrolment.
+        const requestTimeout = timeout ?? 45_000;
         try {
             let body: unknown = EMPTY_BODY;
             let headers: RawAxiosRequestHeaders | undefined;
 
             if (method === 'post') {
                 body = data ?? EMPTY_BODY;
-
                 if (useCompression) {
                     const startTime = getTime();
                     const { buffer: compressedData, size } = await this.compressData(data);
-
                     this.logger.log(
                         `[ZSTD] [${label}] ${formatExecutionTime(startTime)} | ${prettyBytesUtil(size)} -> ${prettyBytesUtil(compressedData.length)}`,
                     );
-
                     body = compressedData;
                     headers = ZSTD_HEADERS;
                 }
             }
 
-            const config: AxiosRequestConfig = { headers, httpsAgent, timeout };
-
-            const response: AxiosResponse<TResponse> =
-                method === 'get'
-                    ? await this.axiosInstance.get<TResponse>(url, config)
-                    : await this.axiosInstance.post<TResponse>(url, body, config);
-
-            return ok(response.data.response);
-        } catch (error) {
-            if (internalError) {
-                return this.failWithInternalError(label, error);
-            }
-
-            if (error instanceof AxiosError) {
-                if (logAxiosError) {
-                    this.logger.error(`Error in Axios ${label} request: ${error.message}`);
+            return await this.managedRoutes.routeRequest(opts.nodeUuid, requestTimeout, async route => {
+                // Inside exact existing route lock: initial reservation/commit
+                // cannot race a prior ordinary passthrough before network IO.
+                const admission=await this.plainRecoveryLedger.admit(opts.nodeUuid,classifyPlainAdmission(path,data,this.plainRecoveryQualified));
+                if(admission!=='passthrough')return fail(ERRORS.NODE_ERROR_WITH_MSG.withMessage(admission==='queued'?'Managed plain desired-state reconciliation queued':'Managed plain mutation blocked'));
+                const url = this.getNodeUrl(route.address, path, route.port);
+                const managed = route.pin !== null;
+                // Scoped credential failure is a managed failure, never a
+                // fallback to the shared default CA/JWT/agent.
+                const scope=route.isolatedScope;
+                const scoped=scope!==undefined&&scope!==null?await this.scopedTransport(scope):null;
+                const httpsAgent = managed
+                    ? createPinnedAgent(route.proxy, scoped?.mtls??this.mtlsOptions, scoped?scoped.sni:this.servername, route.pin!)
+                    : this.resolveAgent(route.proxy);
+                // Absolute bound in addition to Axios inactivity timeout.
+                // Keep below the DB transaction lock deadline.
+                const controller = new AbortController();
+                const deadline = setTimeout(() => controller.abort(), requestTimeout);
+                try {
+                    const config: AxiosRequestConfig = { headers:scoped?{...headers,Authorization:scoped.authorization}:headers, httpsAgent, timeout:requestTimeout,
+                        signal:controller.signal,
+                        ...(managed ? {proxy:false as const,maxRedirects:0} : {}),
+                    };
+                    const response: AxiosResponse<TResponse> =
+                        method === 'get'
+                            ? await this.axiosInstance.get<TResponse>(url, config)
+                            : await this.axiosInstance.post<TResponse>(url, body, config);
+                    return ok(response.data.response);
+                } catch (error) {
+                    if (managed) {
+                        // Never stringify Axios error/config containing private
+                        // SOCKS auth, client key, bearer token, or node payload.
+                        if (logAxiosError) this.logger.error(`Managed node ${label} request failed`);
+                        return fail(ERRORS.NODE_ERROR_WITH_MSG.withMessage('Managed node request failed'));
+                    }
+                    if (internalError) return this.failWithInternalError(label,error);
+                    if (error instanceof AxiosError) {
+                        if (logAxiosError) this.logger.error(`Error in Axios ${label} request: ${error.message}`);
+                        if (handle500 && error.response?.status === 500) {
+                            return fail(ERRORS.NODE_ERROR_500_WITH_MSG.withMessage(this.extractNodeError(error)));
+                        }
+                        return fail(ERRORS.NODE_ERROR_WITH_MSG.withMessage(JSON.stringify(error.message)));
+                    }
+                    this.logger.error(`Error in ${label}: ${error}`);
+                    return fail(ERRORS.NODE_ERROR_WITH_MSG.withMessage(JSON.stringify(error) ?? 'Unknown error'));
+                } finally {
+                    clearTimeout(deadline);
+                    if(managed) httpsAgent.destroy();
                 }
-
-                if (handle500 && error.response?.status === 500) {
-                    return fail(
-                        ERRORS.NODE_ERROR_500_WITH_MSG.withMessage(this.extractNodeError(error)),
-                    );
-                }
-
-                return fail(ERRORS.NODE_ERROR_WITH_MSG.withMessage(JSON.stringify(error.message)));
-            }
-
-            this.logger.error(`Error in ${label}: ${error}`);
-
-            return fail(
-                ERRORS.NODE_ERROR_WITH_MSG.withMessage(JSON.stringify(error) ?? 'Unknown error'),
-            );
+            });
+        } catch {
+            // Invalid UUID/row, DB unavailable, credential mismatch/absence,
+            // lock timeout or transaction outcome unknown: no legacy fallback.
+            return fail(ERRORS.NODE_ERROR_WITH_MSG.withMessage('Node route unavailable or changed'));
         }
+    }
+
+    /** In-process API for future verified management coordinator only.
+     * No public controller/action capability advertises these methods. */
+    /** Staged only. No caller/route capability and qualification still false.
+     * Actual target witness collector/host journal and real SQL/IPC tests
+     * must be reviewed before any active constructor is permitted. */
+    public createVerifiedLegacySession(session:LegacySession):LegacyRotationManager{
+        assertRuntimeWriterFenceQualified();
+        // Actual shared issuer identity and scoped credential validation, not
+        // attestation-provided claims. Requires runtime writer/boot gate.
+        const shared=()=>{
+            try{
+                const ca=this.mtlsOptions.ca,jwt=this.sharedJwtPublicKey;
+                if(!ca||!jwt)return null;
+                const pin=(key:ReturnType<typeof createPublicKey>)=>createHash('sha256').update(key.export({format:'der',type:'spki'})).digest('hex');
+                return {caPin:pin(new X509Certificate(ca).publicKey),jwtPin:pin(createPublicKey(jwt))};
+            }catch{return null;}
+        };
+        return new LegacyRotationManager(new LegacyRotationRepository(this.prisma),new PrivateLegacyRotationProof(),this.brokerProvider,{
+            probe:target=>this.probeWithCredentials(target,6000),
+        },shared,async scope=>{try{await this.scopedTransport(scope);return true;}catch{return false;}},session,Date.now,true);
+    }
+    public createUnqualifiedScopedActivation():ScopedActivationManager{
+        return new ScopedActivationManager(this.lifecycleStore,new PrivateScopedActivationProof(),this.brokerProvider,{
+            probe:target=>this.probeWithCredentials(target,6000),
+        },Date.now,false);
+    }
+    public async verifyInactiveIsolatedNode(nodeUuid:string):Promise<HealthState>{
+        try{
+            return await this.lifecycleStore.withLifecycleLocked(nodeUuid,async s=>{
+                if(!s||!s.row.disabled||s.row.proxy!==null||s.row.pin!==null||s.row.generation!==null||s.row.brokerDigest!==null||s.row.valid!==null||
+                   !s.row.isolatedScope||!isolatedScopeValid(s.row.isolatedScope,nodeUuid,s.row.address,s.row.port))return 'unknown';
+                return this.probeWithCredentials({address:s.row.address,port:2222,pin:s.row.isolatedScope.serverPin,proxy:null,isolatedScope:s.row.isolatedScope},6000);
+            });
+        }catch{return 'unknown';}
+    }
+    public createReadOnlyDiagnostics(nodeUuid:string,expiresAt:number):DiagnosticManager{
+        // Make a closure containing only read methods and fixed health GET.
+        const store=this.lifecycleStore;
+        return new DiagnosticManager({
+            readLifecycle:uuid=>store.readLifecycle(uuid),
+            withLifecycleLocked:(uuid,run)=>store.withLifecycleLocked(uuid,run),
+        },new PrivateCandidates(),this.brokerProvider,{
+            probe:target=>this.probeWithCredentials(target,6000),
+        },nodeUuid,expiresAt);
+    }
+    public createVerifiedLifecycle(offlineBootstrapEnabled:boolean):LifecycleManager{
+        // Must be initialized by the actual setJwt() path in this API process.
+        const authorization=String(this.axiosInstance.defaults.headers.common['Authorization']??'');
+        if(!authorization.startsWith('Bearer ')||!this.mtlsOptions?.ca||!this.mtlsOptions?.cert||!this.mtlsOptions?.key)
+            throw new Error('Management lifecycle mTLS unavailable');
+        return new LifecycleManager(this.lifecycleStore,new PrivateAttestations(),this.brokerProvider,{
+            probe:target=>this.probeWithCredentials(target),
+        },Date.now,offlineBootstrapEnabled===true);
+    }
+    public managedGuardVersion(){return MANAGED_ROUTE_GUARD_VERSION;}
+    public managedSnapshot(nodeUuid:string){return this.managedRoutes.snapshot(nodeUuid);}
+    public managedProbe(snapshot:Snapshot,route:SelectedRoute){return this.managedRoutes.probe(snapshot,route);}
+    public managedCompareAndSet(snapshot:Snapshot,route:SelectedRoute,proof:object){
+        return this.managedRoutes.compareAndSet(snapshot,route,proof);
     }
 
     /*

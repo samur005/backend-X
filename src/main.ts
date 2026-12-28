@@ -19,6 +19,8 @@ import { NestFactory } from '@nestjs/core';
 import { NestExpressApplication } from '@nestjs/platform-express';
 
 import { AxiosService } from '@common/axios';
+import { ManagedIpcCommissioning } from '@common/axios/managed-ipc-commissioning';
+import { ManagedDiagnosticCommissioning } from '@common/axios/managed-diagnostic-commissioning';
 import { TypedConfigService } from '@common/config/app-config/typed-config.service';
 import { customLogFilter } from '@common/utils/filter-logs';
 import { getDocs, isDevOrDebugLogsEnabled } from '@common/utils/startup-app';
@@ -85,6 +87,8 @@ async function bootstrap(): Promise<void> {
 
     app.enableShutdownHooks();
 
+    // Fail before scheduler/processor bootstrap; never swallow missing ledger.
+    await app.get(AxiosService).assertPlainRecoveryAdmissionReady();
     await app.init();
 
     // qWDTT talks to remnanode from the REST process (status, on-demand sync).
@@ -99,6 +103,10 @@ async function bootstrap(): Promise<void> {
     }
 
     await app.listen(Number(config.getOrThrow('APP_PORT')));
+    // Default unarmed: no socket, no signal listener, no lifecycle start.
+    // Only the root-private commissioning marker enables a signal trigger.
+    app.get(ManagedIpcCommissioning).arm();
+    app.get(ManagedDiagnosticCommissioning).arm();
 
     if (import.meta.webpackHot) {
         import.meta.webpackHot.accept();

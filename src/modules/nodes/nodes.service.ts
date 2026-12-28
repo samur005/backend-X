@@ -5,6 +5,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { CommandBus, QueryBus } from '@nestjs/cqrs';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 
+import { isManagedMarker, managedSecretMarker } from '@common/axios/managed-route-core';
 import { fail, ok, TResult } from '@common/types';
 import { atLeastOneDefined, mapDefined, wrapBigInt } from '@common/utils';
 import { toNano } from '@common/utils/nano';
@@ -44,6 +45,8 @@ export class NodesService {
     public async createNode(body: CreateNodeBodyDto): Promise<TResult<NodeResponseModel>> {
         try {
             const { configProfile, ...nodeData } = body;
+            if(managedSecretMarker(nodeData.proxyUrl)||isManagedMarker(nodeData.proxyUrl??null))
+                return fail({...ERRORS.CREATE_NODE_ERROR,message:'Reserved managed proxy URL',httpCode:400});
 
             const nodeEntity = new NodesEntity({
                 ...nodeData,
@@ -253,6 +256,15 @@ export class NodesService {
             const node = await this.nodesRepository.findByUUID(body.uuid);
             if (!node) {
                 return fail(ERRORS.NODE_NOT_FOUND);
+            }
+            if(managedSecretMarker(nodeData.proxyUrl))
+                return fail({...ERRORS.UPDATE_NODE_ERROR,message:'Reserved managed proxy URL',httpCode:400});
+            if(isManagedMarker(nodeData.proxyUrl??null)) {
+                if(nodeData.proxyUrl!==node.proxyUrl)
+                    return fail({...ERRORS.UPDATE_NODE_ERROR,message:'Reserved managed proxy URL',httpCode:400});
+                // Ordinary UI roundtrip of same public marker must not
+                // overwrite concurrent manual/automatic route change.
+                delete nodeData.proxyUrl;
             }
 
             if (configProfile) {

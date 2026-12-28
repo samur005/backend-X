@@ -1,9 +1,6 @@
 import { Logger } from '@nestjs/common';
 import { IQueryHandler, QueryBus, QueryHandler } from '@nestjs/cqrs';
 
-import { HashedSet } from '@remnawave/hashed-set';
-
-import { XRayConfig } from '@common/helpers/xray-config/xray-config.validator';
 import { fail, ok, TResult } from '@common/types';
 import { ERRORS } from '@libs/contracts/constants';
 
@@ -15,6 +12,7 @@ import {
     GetPreparedConfigWithUsersQuery,
     IGetPreparedConfigWithUsersResponse,
 } from './get-prepared-config-with-users.query';
+import { prepareXrayConfig } from './prepare-xray-config';
 
 @QueryHandler(GetPreparedConfigWithUsersQuery)
 export class GetPreparedConfigWithUsersHandler implements IQueryHandler<
@@ -30,9 +28,6 @@ export class GetPreparedConfigWithUsersHandler implements IQueryHandler<
     async execute(
         query: GetPreparedConfigWithUsersQuery,
     ): Promise<TResult<IGetPreparedConfigWithUsersResponse>> {
-        let config: XRayConfig | null = null;
-        const inboundsUserSets: Map<string, HashedSet> = new Map();
-        const snippetsMap: Map<string, unknown> = new Map();
         try {
             const { configProfileUuid, activeInbounds } = query;
 
@@ -46,54 +41,16 @@ export class GetPreparedConfigWithUsersHandler implements IQueryHandler<
                 return fail(ERRORS.INTERNAL_SERVER_ERROR);
             }
 
-            for (const snippet of snippetsResponse.response) {
-                snippetsMap.set(snippet.name, snippet.snippet);
-            }
-
-            const activeInboundsTags = new Set(activeInbounds.map((inbound) => inbound.tag));
-
-            config = new XRayConfig(configProfile.response.config as object);
-
-            config.cleanInboundClients(true);
-
-            config.processCertificates();
-
-            config.replaceSnippets(snippetsMap);
-
-            const configHash = config.getConfigHash();
-
-            config.leaveInbounds(activeInboundsTags);
-
-            const usersStream = this.usersRepository.getUsersForConfigStream(activeInbounds);
-
-            for await (const userBatch of usersStream) {
-                config.includeUserBatch(userBatch, inboundsUserSets);
-            }
-
-            for (const [tag, set] of inboundsUserSets) {
-                this.logger.debug(`Inbound ${tag}: hash ${set.hash64String} and ${set.size} users`);
-            }
-
-            return ok({
-                config: config.getConfig(),
-                hashesPayload: {
-                    emptyConfig: configHash,
-                    inbounds: Array.from(inboundsUserSets.entries()).map(([tag, set]) => ({
-                        usersCount: set.size,
-                        hash: set.hash64String,
-                        tag,
-                    })),
-                },
-            });
+            return ok(await prepareXrayConfig({
+                profile: configProfile.response.config as object,
+                snippets: snippetsResponse.response,
+                activeInbounds,
+                users: this.usersRepository.getUsersForConfigStream(activeInbounds),
+                onInbound: (tag, set) => this.logger.debug(`Inbound ${tag}: hash ${set.hash64String} and ${set.size} users`),
+            }));
         } catch (error) {
             this.logger.error(error);
             return fail(ERRORS.INTERNAL_SERVER_ERROR);
-        } finally {
-            config = null;
-            for (const [, set] of inboundsUserSets) {
-                set.clear();
-            }
-            inboundsUserSets.clear();
         }
     }
 }

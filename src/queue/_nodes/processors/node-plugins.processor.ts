@@ -69,9 +69,9 @@ export class NodePluginsProcessor extends WorkerHost {
                         plugin: null,
                     },
                     {
+                        nodeUuid: node.uuid,
                         address: node.address,
                         port: node.port,
-                        proxyUrl: node.proxyUrl,
                     },
                 );
 
@@ -107,9 +107,9 @@ export class NodePluginsProcessor extends WorkerHost {
                     },
                 },
                 {
+                    nodeUuid: node.uuid,
                     address: node.address,
                     port: node.port,
-                    proxyUrl: node.proxyUrl,
                 },
             );
 

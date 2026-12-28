@@ -1,3 +1,4 @@
+import { admitQueueProducer } from '@common/management/local-admission';
 import { Queue } from 'bullmq';
 
 import { InjectQueue } from '@nestjs/bullmq';
@@ -86,23 +87,23 @@ export class NodesQueuesService implements OnApplicationBootstrap {
     }
 
     public async startNode(payload: { nodeUuid: string; force?: boolean }) {
-        return this.startNodeQueue.add(NODES_JOB_NAMES.START_NODE, payload, {
+        return admitQueueProducer(() => this.startNodeQueue.add(NODES_JOB_NAMES.START_NODE, payload, {
             jobId: `${NODES_JOB_NAMES.START_NODE}-${payload.nodeUuid}`,
             removeOnComplete: true,
             removeOnFail: true,
-        });
+        }));
     }
 
     public async stopNode(payload: { nodeUuid: string; isNeedToBeDeleted: boolean }) {
-        return this.stopNodeQueue.add(NODES_JOB_NAMES.STOP_NODE, payload, {
+        return admitQueueProducer(() => this.stopNodeQueue.add(NODES_JOB_NAMES.STOP_NODE, payload, {
             jobId: `${NODES_JOB_NAMES.STOP_NODE}-${payload.nodeUuid}-${payload.isNeedToBeDeleted}`,
             removeOnComplete: true,
             removeOnFail: true,
-        });
+        }));
     }
 
     public async checkNodeHealthBulk(payload: IGetEnabledNodesPartialResponse[]) {
-        return this.nodeHealthCheckQueue.addBulk(
+        return admitQueueProducer(() => this.nodeHealthCheckQueue.addBulk(
             payload.map((node) => {
                 return {
                     name: NODES_JOB_NAMES.NODE_HEALTH_CHECK,
@@ -118,32 +119,32 @@ export class NodesQueuesService implements OnApplicationBootstrap {
                     },
                 };
             }),
-        );
+        ));
     }
 
     public async addUserToNode(payload: IAddUserToNodePayload) {
-        return this.nodeUsersQueue.add(NODES_JOB_NAMES.ADD_USER_TO_NODE, payload);
+        return admitQueueProducer(() => this.nodeUsersQueue.add(NODES_JOB_NAMES.ADD_USER_TO_NODE, payload));
     }
 
     public async removeUserFromNode(payload: IRemoveUserFromNodePayload) {
-        return this.nodeUsersQueue.add(NODES_JOB_NAMES.REMOVE_USER_FROM_NODE, payload);
+        return admitQueueProducer(() => this.nodeUsersQueue.add(NODES_JOB_NAMES.REMOVE_USER_FROM_NODE, payload));
     }
 
     public async removeUserFromNodeBulk(payload: IRemoveUserFromNodePayload[]) {
-        return this.nodeUsersQueue.addBulk(
+        return admitQueueProducer(() => this.nodeUsersQueue.addBulk(
             payload.map((p) => ({
                 name: NODES_JOB_NAMES.REMOVE_USER_FROM_NODE,
                 data: p,
             })),
-        );
+        ));
     }
 
     public async addUsersToNode(payload: IAddUsersToNodePayload) {
-        return this.nodeBulkUsersQueue.add(NODES_JOB_NAMES.ADD_USERS_TO_NODE, payload);
+        return admitQueueProducer(() => this.nodeBulkUsersQueue.add(NODES_JOB_NAMES.ADD_USERS_TO_NODE, payload));
     }
 
     public async removeUsersFromNode(payload: IRemoveUsersFromNodePayload) {
-        return this.nodeBulkUsersQueue.add(NODES_JOB_NAMES.REMOVE_USERS_FROM_NODE, payload);
+        return admitQueueProducer(() => this.nodeBulkUsersQueue.add(NODES_JOB_NAMES.REMOVE_USERS_FROM_NODE, payload));
     }
 
     public async startAllNodesByProfile(payload: {
@@ -151,37 +152,37 @@ export class NodesQueuesService implements OnApplicationBootstrap {
         profileUuid: string;
         force?: boolean;
     }) {
-        return this.startAllNodesByProfileQueue.add(NODES_JOB_NAMES.START_ALL_BY_PROFILE, payload, {
+        return admitQueueProducer(() => this.startAllNodesByProfileQueue.add(NODES_JOB_NAMES.START_ALL_BY_PROFILE, payload, {
             deduplication: {
                 id: payload.profileUuid,
             },
-        });
+        }));
     }
 
     public async startAllNodes(payload: { emitter: string; force?: boolean }) {
-        return this.startAllNodesQueue.add(NODES_JOB_NAMES.START_ALL_NODES, payload, {
+        return admitQueueProducer(() => this.startAllNodesQueue.add(NODES_JOB_NAMES.START_ALL_NODES, payload, {
             deduplication: {
                 id: NODES_JOB_NAMES.START_ALL_NODES,
             },
-        });
+        }));
     }
 
     public async startAllNodesWithoutDeduplication(payload: { emitter: string }, delay?: number) {
-        return this.startAllNodesQueue.add(NODES_JOB_NAMES.START_ALL_NODES, payload, {
+        return admitQueueProducer(() => this.startAllNodesQueue.add(NODES_JOB_NAMES.START_ALL_NODES, payload, {
             delay,
-        });
+        }));
     }
 
     public async recordUserUsage(payload: IRecordUserUsagePayload) {
-        return this.recordUserUsageQueue.add(NODES_JOB_NAMES.RECORD_USER_USAGE, payload, {
+        return admitQueueProducer(() => this.recordUserUsageQueue.add(NODES_JOB_NAMES.RECORD_USER_USAGE, payload, {
             jobId: `${NODES_JOB_NAMES.RECORD_USER_USAGE}-${payload.nodeId}`,
             removeOnComplete: true,
             removeOnFail: true,
-        });
+        }));
     }
 
     public async recordUserUsageBulk(payload: IRecordUserUsagePayload[]) {
-        return this.recordUserUsageQueue.addBulk(
+        return admitQueueProducer(() => this.recordUserUsageQueue.addBulk(
             payload.map((node) => {
                 return {
                     name: NODES_JOB_NAMES.RECORD_USER_USAGE,
@@ -193,19 +194,19 @@ export class NodesQueuesService implements OnApplicationBootstrap {
                     },
                 };
             }),
-        );
+        ));
     }
 
     public async recordNodeUsage(payload: IRecordNodeUsagePayload) {
-        return this.recordNodeUsageQueue.add(NODES_JOB_NAMES.RECORD_NODE_USAGE, payload, {
+        return admitQueueProducer(() => this.recordNodeUsageQueue.add(NODES_JOB_NAMES.RECORD_NODE_USAGE, payload, {
             jobId: `${NODES_JOB_NAMES.RECORD_NODE_USAGE}-${payload.nodeUuid}`,
             removeOnComplete: true,
             removeOnFail: true,
-        });
+        }));
     }
 
     public async recordNodeUsageBulk(payload: IRecordNodeUsagePayload[]) {
-        return this.recordNodeUsageQueue.addBulk(
+        return admitQueueProducer(() => this.recordNodeUsageQueue.addBulk(
             payload.map((node) => {
                 return {
                     name: NODES_JOB_NAMES.RECORD_NODE_USAGE,
@@ -217,11 +218,11 @@ export class NodesQueuesService implements OnApplicationBootstrap {
                     },
                 };
             }),
-        );
+        ));
     }
 
     public async connectionsByUser(payload: { userId: number }): Promise<{ jobId: string } | null> {
-        const result = await this.queryNodesQueue.add(
+        const result = await admitQueueProducer(() => this.queryNodesQueue.add(
             NODES_JOB_NAMES.CONNECTIONS_BY_USER,
             payload,
             {
@@ -234,7 +235,7 @@ export class NodesQueuesService implements OnApplicationBootstrap {
                     count: 500,
                 },
             },
-        );
+        ));
 
         if (!result || !result.id) {
             return null;
@@ -276,7 +277,7 @@ export class NodesQueuesService implements OnApplicationBootstrap {
     public async connectionsByNode(payload: {
         nodeUuid: string;
     }): Promise<{ jobId: string } | null> {
-        const result = await this.queryNodesQueue.add(
+        const result = await admitQueueProducer(() => this.queryNodesQueue.add(
             NODES_JOB_NAMES.CONNECTIONS_BY_NODE,
             payload,
             {
@@ -289,7 +290,7 @@ export class NodesQueuesService implements OnApplicationBootstrap {
                     count: 500,
                 },
             },
-        );
+        ));
 
         if (!result || !result.id) {
             return null;
@@ -317,14 +318,14 @@ export class NodesQueuesService implements OnApplicationBootstrap {
     }
 
     public async geocheckByNode(payload: IGeocheckPayload): Promise<{ jobId: string } | null> {
-        const result = await this.queryNodesQueue.add(NODES_JOB_NAMES.GEOCHECK_BY_NODE, payload, {
+        const result = await admitQueueProducer(() => this.queryNodesQueue.add(NODES_JOB_NAMES.GEOCHECK_BY_NODE, payload, {
             removeOnComplete: {
                 age: 900,
             },
             removeOnFail: {
                 age: 900,
             },
-        });
+        }));
 
         if (!result || !result.id) {
             return null;
@@ -351,7 +352,7 @@ export class NodesQueuesService implements OnApplicationBootstrap {
     }
 
     public async exportNodeConnectionsBulk(payload: { nodeUuid: string }[]) {
-        return this.queryNodesQueue.addBulk(
+        return admitQueueProducer(() => this.queryNodesQueue.addBulk(
             payload.map((node) => {
                 return {
                     name: NODES_JOB_NAMES.EXPORT_NODE_CONNECTIONS,
@@ -363,46 +364,46 @@ export class NodesQueuesService implements OnApplicationBootstrap {
                     },
                 };
             }),
-        );
+        ));
     }
 
     public async dropUsersConnections(payload: IDropUsersConnectionsPayload) {
-        return this.nodeBulkUsersQueue.add(NODES_JOB_NAMES.DROP_USERS_CONNECTIONS, payload);
+        return admitQueueProducer(() => this.nodeBulkUsersQueue.add(NODES_JOB_NAMES.DROP_USERS_CONNECTIONS, payload));
     }
 
     public async dropIpsConnections(payload: IDropIpsConnectionsPayload) {
-        return this.nodeBulkUsersQueue.add(NODES_JOB_NAMES.DROP_IPS_CONNECTIONS, payload);
+        return admitQueueProducer(() => this.nodeBulkUsersQueue.add(NODES_JOB_NAMES.DROP_IPS_CONNECTIONS, payload));
     }
 
     public async blockIps(payload: IBlockIpsPayload) {
-        return this.nodeBulkUsersQueue.add(NODES_JOB_NAMES.BLOCK_IPS, payload);
+        return admitQueueProducer(() => this.nodeBulkUsersQueue.add(NODES_JOB_NAMES.BLOCK_IPS, payload));
     }
 
     public async unblockIps(payload: IUnblockIpsPayload) {
-        return this.nodeBulkUsersQueue.add(NODES_JOB_NAMES.UNBLOCK_IPS, payload);
+        return admitQueueProducer(() => this.nodeBulkUsersQueue.add(NODES_JOB_NAMES.UNBLOCK_IPS, payload));
     }
 
     public async recreateTables(payload: IRecreateTablesPayload) {
-        return this.nodeBulkUsersQueue.add(NODES_JOB_NAMES.RECREATE_TABLES, payload);
+        return admitQueueProducer(() => this.nodeBulkUsersQueue.add(NODES_JOB_NAMES.RECREATE_TABLES, payload));
     }
 
     public async collectReports(payload: {
         nodeUuid: string;
         connectionOpts: INodeConnectionOpts;
     }) {
-        return this.nodePluginsQueue.add(NODES_JOB_NAMES.COLLECT_REPORTS, payload);
+        return admitQueueProducer(() => this.nodePluginsQueue.add(NODES_JOB_NAMES.COLLECT_REPORTS, payload));
     }
 
     public async syncNodePlugins(payload: { nodeUuid: string }) {
-        return this.nodePluginsQueue.add(NODES_JOB_NAMES.SYNC_NODE_PLUGINS, payload);
+        return admitQueueProducer(() => this.nodePluginsQueue.add(NODES_JOB_NAMES.SYNC_NODE_PLUGINS, payload));
     }
 
     public async syncNodePluginsBulk(payload: { nodeUuid: string }[]) {
-        return this.nodePluginsQueue.addBulk(
+        return admitQueueProducer(() => this.nodePluginsQueue.addBulk(
             payload.map((node) => ({
                 name: NODES_JOB_NAMES.SYNC_NODE_PLUGINS,
                 data: node,
             })),
-        );
+        ));
     }
 }

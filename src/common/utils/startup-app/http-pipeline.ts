@@ -24,6 +24,7 @@ import {
 import { MAINTENANCE_BODY_LIMIT, maintenanceParseError } from '@modules/maintenance/maintenance.transport';
 
 import { isDevelopment } from './is-development';
+import { managementHttpAdmission } from '../../management/http-admission';
 
 const AUTH_BODY_LIMIT_BYTES = 64 * 1024;
 
@@ -41,6 +42,8 @@ export function registerHttpPipeline(app: NestExpressApplication): void {
         },
     });
 
+    // Count all admitted HTTP, not just apparent write methods.
+    app.use(managementHttpAdmission);
     app.use(getRealIp);
     app.use(proxyCheckMiddleware);
 

@@ -14,6 +14,8 @@ import {
     MaintenanceTransportError,
     validateBackupId,
     validateMaintenanceRequest,
+    validateRestorePayload,
+    RESTORE_TRANSPORT_WRITES_ENABLED,
 } from './maintenance.transport';
 
 function fakeResponse(
@@ -305,4 +307,97 @@ test('malformed maintenance request errors never expose raw credential bodies', 
     maintenanceParseError({...error,status:413},{} as never,res as never,()=>{});
     assert.equal(seen.status,413);
     assert(!JSON.stringify(seen).includes('SECRET'));
+});
+
+test('WARP operations are fixed, validated and explicitly confirmed', () => {
+    const nodeUuid = '11111111-1111-4111-8111-111111111111';
+    const planId = 'a'.repeat(32);
+    const plan = { nodeUuid, operation: 'route-add', active: true, autostart: true, watchdogMinutes: 5, domains: ['example.com'], inbounds: [nodeUuid] };
+    assert.deepEqual(validateMaintenanceRequest({action:'warp.plan', payload:plan}).payload, plan);
+    for (const action of ['warp.status','warp.check']) {
+        assert.deepEqual(validateMaintenanceRequest({action,payload:{nodeUuid}}).payload,{nodeUuid});
+        assert.throws(()=>validateMaintenanceRequest({action,payload:{nodeUuid,command:'ssh ...'}}),MaintenanceInputError);
+    }
+    for (const p of [{...plan,domains:['a;bad']},{...plan,watchdogMinutes:2},{...plan,operation:'shell'},{...plan,inbounds:['../']},{...plan,domains:[]},{...plan,command:'id'}])
+        assert.throws(()=>validateMaintenanceRequest({action:'warp.plan',payload:p}),MaintenanceInputError);
+    assert.throws(()=>validateMaintenanceRequest({action:'warp.apply',payload:{planId}}),MaintenanceInputError);
+    assert.throws(()=>validateMaintenanceRequest({action:'warp.recover',payload:{operationId:planId}}),MaintenanceInputError);
+    assert.equal(validateMaintenanceRequest({action:'warp.apply',payload:{planId},confirm:true}).confirm,true);
+    assert.throws(()=>validateMaintenanceRequest({action:'warp.apply',payload:{planId:'../'},confirm:true}),MaintenanceInputError);
+});
+
+test('subscription page and rules are scoped, fixed operations with explicit confirmation', () => {
+    const id = 'a'.repeat(32);
+    for (const prefix of ['subscriptionpage', 'subscriptionrules']) {
+        assert.deepEqual(validateMaintenanceRequest({action:prefix+'.status'}).payload,{});
+        assert.throws(()=>validateMaintenanceRequest({action:prefix+'.status',payload:{target:'https://example.com'}}),MaintenanceInputError);
+        for (const [action,payload] of [['apply',{planId:id}],['recover',{operationId:id}]] as const) {
+            assert.throws(()=>validateMaintenanceRequest({action:prefix+'.'+action,payload}),/Explicit confirmation required/);
+            assert.deepEqual(validateMaintenanceRequest({action:prefix+'.'+action,payload,confirm:true}).payload,payload);
+            assert.throws(()=>validateMaintenanceRequest({action:prefix+'.'+action,payload:{...payload,command:'docker compose down'},confirm:true}),MaintenanceInputError);
+        }
+    }
+    for (const target of ['standard','orion','dark_premium','light_glass','color_modern']) {
+        assert.deepEqual(validateMaintenanceRequest({action:'subscriptionpage.plan',payload:{target}}).payload,{target});
+    }
+    for(const target of ['../foo','https://bad.example/foo','Orion',null,true]) {
+        assert.throws(()=>validateMaintenanceRequest({action:'subscriptionpage.plan',payload:{target}}),MaintenanceInputError);
+    }
+    const p={preset:'strict',disablePaths:null,serveJson:null,hwidEnabled:true,hwidLimit:3,restoreId:null};
+    assert.deepEqual(validateMaintenanceRequest({action:'subscriptionrules.plan',payload:p}).payload,p);
+    for (const bad of [{...p,hwidLimit:0},{...p,hwidLimit:true},{...p,hwidEnabled:1},{...p,restoreId:id},{...p,preset:'bad'}, {...p,path:'/etc/passwd'}]) {
+        assert.throws(()=>validateMaintenanceRequest({action:'subscriptionrules.plan',payload:bad}),MaintenanceInputError);
+    }
+    const restore={preset:'unchanged',disablePaths:null,serveJson:null,hwidEnabled:null,hwidLimit:null,restoreId:'rules-20261227-000000.json'};
+    assert.deepEqual(validateMaintenanceRequest({action:'subscriptionrules.plan',payload:restore}).payload,restore);
+    assert.throws(()=>validateMaintenanceRequest({action:'subscriptionrules.plan',payload:{...restore,restoreId:'../../rules.json'}}),MaintenanceInputError);
+});
+
+test('Telegram backup and SOCKS operations have fixed payloads, strict confirmation and secret-safe errors',()=>{
+    const valid={token:'123456789:abcdefghijklmnopqrstuvwx',chatId:'-1001234567890',recipient:'age1'+'q'.repeat(58),intervalHours:24,scheduleEnabled:false};
+    assert.deepEqual(validateMaintenanceRequest({action:'telegram.status'}).payload,{});
+    assert.throws(()=>validateMaintenanceRequest({action:'telegram.configure',payload:valid}),/Explicit confirmation required/);
+    assert.deepEqual(validateMaintenanceRequest({action:'telegram.configure',payload:valid,confirm:true}).payload,valid);
+    for(const bad of [{...valid,chatId:'@channel'},{...valid,recipient:'AGE-SECRET-KEY-1foo'},{...valid,intervalHours:1},{...valid,url:'https://example.com'},{...valid,token:'SECRET'}])
+        assert.throws(()=>validateMaintenanceRequest({action:'telegram.configure',payload:bad,confirm:true}), e=>e instanceof MaintenanceInputError&&!e.message.includes('SECRET'));
+    for(const action of ['telegram.test','telegram.proxy.test','telegram.proxy.start','telegram.proxy.stop','telegram.proxy.remove','telegram.age.install','telegram.send']) {
+        const payload=action==='telegram.send'?{backupId:null}:{};
+        assert.throws(()=>validateMaintenanceRequest({action,payload}),/Explicit confirmation required/);
+        assert.equal(validateMaintenanceRequest({action,payload,confirm:true}).confirm,true);
+        assert.throws(()=>validateMaintenanceRequest({action,payload:{...payload,command:'ssh ...'},confirm:true}),MaintenanceInputError);
+    }
+    const p={mode:'external',host:'8.8.8.8',port:1080,username:'u',password:'p',nodeUuid:''};
+    assert.deepEqual(validateMaintenanceRequest({action:'telegram.proxy.save',payload:p,confirm:true}).payload,p);
+    for(const bad of [{...p,host:'socks://example.com'},{...p,username:'a:b'},{...p,port:0},{...p,password:'a\nb'}])
+        assert.throws(()=>validateMaintenanceRequest({action:'telegram.proxy.save',payload:bad,confirm:true}),MaintenanceInputError);
+    assert.throws(()=>validateMaintenanceRequest({action:'telegram.send',payload:{backupId:'../../secret'},confirm:true}),MaintenanceInputError);
+});
+
+test('restore read-only status, exact ticket contract and release gate', () => {
+    const backupId='rwx-20261227T115000Z-001122334455.tar.gz';
+    assert.deepEqual(validateMaintenanceRequest({action:'backup.restore.status'}).payload,{});
+    assert.deepEqual(validateMaintenanceRequest({action:'backup.restore.plan',payload:{backupId}}).payload,{backupId});
+    for (const payload of [{backupId:'../../shadow'},{backupId,path:'/tmp/other'},{backupId,confirm:true},{}])
+        assert.throws(()=>validateMaintenanceRequest({action:'backup.restore.plan',payload}),MaintenanceInputError);
+    assert.throws(()=>validateMaintenanceRequest({action:'backup.restore.status',payload:{backupId}}),MaintenanceInputError);
+    assert.throws(()=>validateMaintenanceRequest({action:'backup.restore.apply',payload:{backupId},confirm:true}),MaintenanceInputError);
+    const restorePlanId='a'.repeat(16),sha256='b'.repeat(64);
+    assert.deepEqual(validateMaintenanceRequest({action:'backup.restore.status',payload:{restorePlanId}}).payload,{restorePlanId});
+    assert.deepEqual(validateMaintenanceRequest({action:'backup.restore.cache.plan'}).payload,{});
+    for(const payload of [{restorePlanId:'../bad'},{restorePlanId:restorePlanId+'\n'},{restorePlanId,backupId}])
+        assert.throws(()=>validateMaintenanceRequest({action:'backup.restore.status',payload}),MaintenanceInputError);
+    assert.throws(()=>validateMaintenanceRequest({action:'backup.restore.cache.plan',payload:{path:'/tmp'}}),MaintenanceInputError);
+    validateRestorePayload('backup.restore.apply',{backupId,sha256,restorePlanId});
+    validateRestorePayload('backup.restore.recover',{restorePlanId});
+    for(const payload of [{backupId,sha256},{backupId,sha256,restorePlanId,extra:true},
+        {backupId,sha256:'A'.repeat(64),restorePlanId},{backupId,sha256:sha256+'\n',restorePlanId},
+        {backupId,sha256,restorePlanId:'a'.repeat(15)},{backupId:'../../shadow',sha256,restorePlanId}])
+        assert.throws(()=>validateRestorePayload('backup.restore.apply',payload),MaintenanceInputError);
+    for(const payload of [{},{restorePlanId:'bad'},{restorePlanId,backupId}])
+        assert.throws(()=>validateRestorePayload('backup.restore.recover',payload),MaintenanceInputError);
+    assert.throws(()=>validateMaintenanceRequest({action:'backup.restore.apply',payload:{backupId,sha256,restorePlanId}}),/Explicit confirmation required/);
+    assert.throws(()=>validateMaintenanceRequest({action:'backup.restore.recover',payload:{restorePlanId}}),/Explicit confirmation required/);
+    assert.equal(RESTORE_TRANSPORT_WRITES_ENABLED,false);
+    assert.throws(()=>validateMaintenanceRequest({action:'backup.restore.apply',payload:{backupId,sha256,restorePlanId},confirm:true}),/Restore write action is not released/);
+    assert.throws(()=>validateMaintenanceRequest({action:'backup.restore.recover',payload:{restorePlanId},confirm:true}),/Restore write action is not released/);
 });

@@ -256,9 +256,9 @@ export class StartAllNodesByProfileQueueProcessor extends WorkerHost {
 
                 let pluginsSupported = true;
                 const xrayStatusResponse = await this.axios.getNodeHealth({
+                    nodeUuid: node.uuid,
                     address: node.address,
                     port: node.port,
-                    proxyUrl: node.proxyUrl,
                 });
 
                 if (!xrayStatusResponse.isOk) {
@@ -333,9 +333,9 @@ export class StartAllNodesByProfileQueueProcessor extends WorkerHost {
                             plugin,
                         },
                         {
+                            nodeUuid: node.uuid,
                             address: node.address,
                             port: node.port,
-                            proxyUrl: node.proxyUrl,
                         },
                     );
 
@@ -388,9 +388,9 @@ export class StartAllNodesByProfileQueueProcessor extends WorkerHost {
                         },
                     },
                     {
+                        nodeUuid: node.uuid,
                         address: node.address,
                         port: node.port,
-                        proxyUrl: node.proxyUrl,
                     },
                 );
 

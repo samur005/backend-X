@@ -54,9 +54,9 @@ export class RecordUserUsageQueueProcessor extends WorkerHost {
                     reset: true,
                 },
                 {
+                    nodeUuid: connectionOpts.nodeUuid,
                     address: connectionOpts.address,
                     port: connectionOpts.port,
-                    proxyUrl: connectionOpts.proxyUrl,
                 },
             );
 

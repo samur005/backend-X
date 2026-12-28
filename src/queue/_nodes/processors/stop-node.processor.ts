@@ -45,9 +45,9 @@ export class StopNodeProcessor extends WorkerHost {
             }
 
             await this.axios.stopXray({
+                nodeUuid: result.response.uuid,
                 address: result.response.address,
                 port: result.response.port,
-                proxyUrl: result.response.proxyUrl,
             });
 
             // TODO: disable plugins?

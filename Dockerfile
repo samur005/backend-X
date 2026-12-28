@@ -62,6 +62,7 @@ LABEL org.opencontainers.image.description="Powerful proxy management tool"
 LABEL org.opencontainers.image.url="https://github.com/samur005/backend-X"
 LABEL org.opencontainers.image.source="https://github.com/samur005/backend-X"
 LABEL org.opencontainers.image.vendor="Remnawave X"
+LABEL io.remnawave.restore-cache-seed-guard="v2"
 LABEL org.opencontainers.image.licenses="AGPL-3.0"
 LABEL org.opencontainers.image.documentation="https://docs.rw"
 

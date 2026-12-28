@@ -868,11 +868,11 @@ export class QwdttService {
     }
 
     private opts(node: {
+        uuid: string;
         address: string;
         port: number | null;
-        proxyUrl: string | null;
     }): INodeConnectionOpts {
-        return { address: node.address, port: node.port, proxyUrl: node.proxyUrl };
+        return { nodeUuid: node.uuid, address: node.address, port: node.port };
     }
 
     private loadCalls(settings: QwdttSettings): ICreatedCall[] {

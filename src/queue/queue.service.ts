@@ -1,3 +1,4 @@
+import { admitQueueProducer } from '@common/management/local-admission';
 import { BulkJobOptions, Job, JobsOptions, Queue } from 'bullmq';
 
 import { Logger } from '@nestjs/common';
@@ -99,7 +100,7 @@ export abstract class AbstractQueueService {
         data: Data,
         options?: JobsOptions,
     ): Promise<Job<Data, Result>> {
-        return this.queue.add(name, data, options);
+        return admitQueueProducer(() => this.queue.add(name, data, options));
     }
 
     /**
@@ -111,6 +112,6 @@ export abstract class AbstractQueueService {
     protected async addBulk<Data, Result>(
         jobs: Array<{ name: string; data: Data; options?: BulkJobOptions }>,
     ): Promise<Array<Job<Data, Result, string>>> {
-        return this.queue.addBulk(jobs);
+        return admitQueueProducer(() => this.queue.addBulk(jobs));
     }
 }

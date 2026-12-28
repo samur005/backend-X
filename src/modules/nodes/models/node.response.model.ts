@@ -1,3 +1,4 @@
+import { publicProxyUrl } from '@common/axios/managed-route-core';
 import { fromNanoToNumber } from '@common/utils/nano';
 import { TNodeIps } from '@libs/contracts/models';
 
@@ -54,7 +55,7 @@ export class NodeResponseModel {
         this.name = data.name;
         this.address = data.address;
         this.port = data.port;
-        this.proxyUrl = data.proxyUrl;
+        this.proxyUrl = publicProxyUrl(data.proxyUrl);
         this.isConnected = data.isConnected;
         this.isConnecting = data.isConnecting;
         this.isDisabled = data.isDisabled;

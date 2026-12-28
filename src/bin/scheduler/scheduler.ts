@@ -17,6 +17,7 @@ import * as winston from 'winston';
 import { NestFactory } from '@nestjs/core';
 
 import { AxiosService } from '@common/axios';
+import { managementHttpAdmission } from '@common/management/http-admission';
 import { TypedConfigService } from '@common/config/app-config';
 import { NotFoundExceptionFilter } from '@common/exception/not-found-exception.filter';
 import { WorkerRoutesGuard } from '@common/guards/worker-routes/worker-routes.guard';
@@ -72,6 +73,7 @@ async function bootstrap(): Promise<void> {
 
     const config = app.get(TypedConfigService);
 
+    app.use(managementHttpAdmission);
     app.use(
         helmet({
             contentSecurityPolicy: {
@@ -94,6 +96,8 @@ async function bootstrap(): Promise<void> {
 
     app.enableShutdownHooks();
 
+    // Fail before scheduler/processor bootstrap; never swallow missing ledger.
+    await app.get(AxiosService).assertPlainRecoveryAdmissionReady();
     await app.init();
 
     // Traffic collection and hash-maintenance sync run in this process.

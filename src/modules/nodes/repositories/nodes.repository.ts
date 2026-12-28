@@ -81,7 +81,6 @@ export class NodesRepository implements ICrud<NodesEntity> {
                 'id',
                 'address',
                 'port',
-                'proxyUrl',
             ])
             .where('isConnected', '=', true)
             .where('isDisabled', '=', false)
@@ -95,9 +94,9 @@ export class NodesRepository implements ICrud<NodesEntity> {
             nodeConsumptionMultiplier: value.nodeConsumptionMultiplier,
             id: value.id,
             connectionOpts: {
+                nodeUuid: value.uuid,
                 address: value.address,
                 port: value.port,
-                proxyUrl: value.proxyUrl,
             },
         }));
     }
@@ -105,7 +104,7 @@ export class NodesRepository implements ICrud<NodesEntity> {
     public async findEnabledNodesPartial(): Promise<IGetEnabledNodesPartialResponse[]> {
         const nodesList = await this.qb.kysely
             .selectFrom('nodes')
-            .select(['uuid', 'isConnected', 'address', 'port', 'proxyUrl'])
+            .select(['uuid', 'isConnected', 'address', 'port'])
             .where('isDisabled', '=', false)
             .where('isConnecting', '=', false)
             .execute();
@@ -114,9 +113,9 @@ export class NodesRepository implements ICrud<NodesEntity> {
             uuid: value.uuid,
             isConnected: value.isConnected,
             connectionOpts: {
+                nodeUuid: value.uuid,
                 address: value.address,
                 port: value.port,
-                proxyUrl: value.proxyUrl,
             },
         }));
     }
@@ -132,7 +131,6 @@ export class NodesRepository implements ICrud<NodesEntity> {
                 uuid: true,
                 address: true,
                 port: true,
-                proxyUrl: true,
             },
             where: {
                 isConnected: true,
@@ -146,9 +144,9 @@ export class NodesRepository implements ICrud<NodesEntity> {
         return result.map((value) => ({
             uuid: value.uuid,
             connectionOpts: {
+                nodeUuid: value.uuid,
                 address: value.address,
                 port: value.port,
-                proxyUrl: value.proxyUrl,
             },
         }));
     }
