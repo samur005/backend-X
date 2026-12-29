@@ -1,0 +1,39 @@
+name: Publish exact independently audited RC6 transfer artifact without latest
+on:
+  push:
+    branches: [release/v63-candidate-rc6-lock]
+    paths: ['.github/workflows/publish-rc6-lock-transfer.yml']
+permissions:
+  contents: write
+  actions: read
+jobs:
+  publish:
+    if: github.repository == 'samur005/backend-X' && github.ref == 'refs/heads/release/v63-candidate-rc6-lock'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: 3.4.11-x.37-v63-rc6-lock
+      SOURCE: 340fd198d1a36a721abc24919c951b1e6ee5ccae
+    steps:
+      - name: Verify completed CI and promote exactly its immutable artifact to a prerelease
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/52437818638" | jq -e '.conclusion=="success" and .head_sha=="8f8173efc1bab2d67890f7f875f2ddf76e6b89ac"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18109742183" | jq -e '.expired==false and .digest=="sha256:7f98429438ed4355b7b480016ae82e02d7e92b390a7b8fca9b958ba5b5ba4bba" and .workflow_run.id==52437818638'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/52438689627" | jq -e '.conclusion=="success" and .head_sha=="3657130bce2eff768ea045ae580b2e6bcec80ba9"'
+          d="$RUNNER_TEMP/exact"; mkdir -p "$d"
+          curl -fLsS --retry 2 --connect-timeout 15 --max-time 180 -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/18109742183/zip" -o "$d/artifact.zip"
+          printf '%s  %s\n' 7f98429438ed4355b7b480016ae82e02d7e92b390a7b8fca9b958ba5b5ba4bba "$d/artifact.zip" | sha256sum -c -
+          mkdir "$d/assets"; unzip -q "$d/artifact.zip" -d "$d/assets"
+          cd "$d/assets"
+          sha256sum -c SHA256SUMS.txt
+          test "$(stat -c '%s' "image-$VERSION-linux-amd64.tar.gz")" = 179292381
+          printf '%s  %s\n' 5436864c829320c293d37c304660c87e48c7c5dfdd05c27037c5a16c453fce13 "image-$VERSION-linux-amd64.tar.gz" | sha256sum -c -
+          grep -Fx sha256:ffd7aa4399b523bb5272777845616dd6d12f43329399df625169b6d8ff1c7258 IMAGE_ID.txt
+          grep -Fx "backend=$SOURCE" SOURCES.txt
+          grep -Fx frontend=7536d915c72923dd3ba5b9eb0be4bc5ee6353805 SOURCES.txt
+          grep -Fx arch=linux/amd64 SOURCES.txt
+          test -z "$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$VERSION" --jq '.[].ref')"
+          gh release create "$VERSION" ./* --repo "$GITHUB_REPOSITORY" --target "$SOURCE" --title "Remnawave X RC6 combined narrow-lock candidate (amd64)" --notes 'Exact combined RC6 artifact from CI run 52437818638 and independent audit 52438689627. Includes real PostgreSQL18 Prisma pool=3 proof and upgrade from the second narrow-lock hotfix. This prerelease is for guarded transfer and verification, not latest; stable main and installer pins unchanged.' --prerelease --latest=false
+          gh release view "$VERSION" --repo "$GITHUB_REPOSITORY" --json url,isPrerelease,tagName,assets
