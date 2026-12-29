@@ -1,0 +1,52 @@
+name: Audit exact RC9 candidate artifact (no publication)
+on:
+  push:
+    branches: [release/v63-rc9-telegram-audit]
+    paths: ['.github/workflows/audit-v63-rc9.yml']
+permissions:
+  actions: read
+  contents: read
+jobs:
+  audit:
+    if: github.repository == 'samur005/backend-X' && github.ref == 'refs/heads/release/v63-rc9-telegram-audit'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: 3.4.11-x.37-v63-rc9-telegram
+      SOURCE: 5cadd992a4c5804e81fbf038ea03706fcfa0e05c
+      FRONTEND: f7d7890c93c5dfeae8a2aab332f87459205dd76f
+    steps:
+      - name: Validate exact CI artifact digest, checksums and image provenance
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/52539601801" | jq -e '.conclusion=="success" and .head_sha=="eb7d6af09cd9862a4eb42c6b05bf8a7a23a19a47"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18152871275" | jq -e '.expired==false and .digest=="sha256:9f733ac30f2c034e078f20f7f4e0f6d602484517ae51e138aa46750339fa5892" and .workflow_run.id==52539601801 and .size_in_bytes==192953238'
+          d="$RUNNER_TEMP/exact"; mkdir -p "$d"
+          curl -fLsS --retry 2 --connect-timeout 15 --max-time 180 -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/18152871275/zip" -o "$d/artifact.zip"
+          printf '%s  %s\n' 9f733ac30f2c034e078f20f7f4e0f6d602484517ae51e138aa46750339fa5892 "$d/artifact.zip" | sha256sum -c -
+          mkdir "$d/assets"; unzip -q "$d/artifact.zip" -d "$d/assets"
+          cd "$d/assets"
+          sha256sum -c SHA256SUMS.txt
+          cat SHA256SUMS.txt IMAGE_ID.txt SOURCES.txt
+          img="image-$VERSION-linux-amd64.tar.gz"
+          stat -c '%s %n' "$img"
+          gzip -t "$img"
+          grep -Fx "backend=$SOURCE" SOURCES.txt
+          grep -Fx "frontend=$FRONTEND" SOURCES.txt
+          grep -Fx arch=linux/amd64 SOURCES.txt
+          # Derive classic image ID from exact config bytes inside docker-save archive.
+          tar -xOf "$img" manifest.json > "$d/manifest.json"
+          config=$(jq -er 'if length==1 then .[0].Config else error("multiple image entries") end' "$d/manifest.json")
+          tar -xOf "$img" "$config" > "$d/config.json"
+          classic="sha256:$(sha256sum "$d/config.json" | cut -d' ' -f1)"
+          echo "classic=$classic"
+          jq -e --arg b "$SOURCE" --arg f "$FRONTEND" --arg v "$VERSION" '.os=="linux" and .architecture=="amd64" and .config.Labels["org.opencontainers.image.revision"]==$b and .config.Labels["io.remnawave.frontend.revision"]==$f and .config.Labels["org.opencontainers.image.version"]==$v' "$d/config.json"
+          docker load -i "$img"
+          ref="ghcr.io/samur005/backend-x:$VERSION"
+          id=$(docker image inspect "$ref" --format '{{.Id}}')
+          test "$id" = "$(cat IMAGE_ID.txt)"
+          docker image inspect "$ref" --format '{{json .Config.Labels}}' | jq -e --arg b "$SOURCE" --arg f "$FRONTEND" --arg v "$VERSION" '.["org.opencontainers.image.revision"]==$b and .["io.remnawave.frontend.revision"]==$f and .["org.opencontainers.image.version"]==$v'
+          docker image inspect "$ref" --format '{{.Os}}/{{.Architecture}}' | grep -Fx linux/amd64
+          test -z "$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$VERSION" --jq '.[].ref')"
+          echo EXACT_RC9_ARTIFACT_AUDITED_NO_PUBLICATION
