@@ -1,0 +1,26 @@
+name: Promote deployed and verified gated route hotfix to stable latest
+on:
+  push:
+    branches: [release/v62-route-gate-hotfix]
+    paths: ['.github/workflows/promote-route-gate-hotfix.yml']
+permissions:
+  contents: write
+jobs:
+  promote:
+    if: github.repository == 'samur005/backend-X' && github.ref == 'refs/heads/release/v62-route-gate-hotfix'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: 3.4.11-x.37-v62-route-gate-hotfix
+      SOURCE: c6de13f8398b8250542870f2a9c85d4a57ef7c4e
+    steps:
+      - name: Promote exact deployed archive without altering bytes or tags
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$SOURCE"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$VERSION" --jq .object.sha)" = "$SOURCE"
+          gh api "repos/$GITHUB_REPOSITORY/releases/501640627" | jq -e --arg version "$VERSION" --arg source "$SOURCE" '.tag_name==$version and .target_commitish==$source and .prerelease==true and .draft==false and any(.assets[]; .id==961640565 and .size==179272368 and .digest=="sha256:2afd5689b1be269531e6bf2450cf97f8ad7d75d24fd2c80297cced9f31b960ff")'
+          gh api "repos/$GITHUB_REPOSITORY/releases/latest" | jq -e '.tag_name=="3.4.11-x.37-v62-rc5" and .prerelease==false'
+          gh api --method PATCH "repos/$GITHUB_REPOSITORY/releases/501640627" -F prerelease=false -f make_latest=true | jq -e --arg version "$VERSION" '.tag_name==$version and .id==501640627 and .prerelease==false and .draft==false'
+          gh api "repos/$GITHUB_REPOSITORY/releases/latest" | jq -e --arg version "$VERSION" '.tag_name==$version and .id==501640627 and .prerelease==false and any(.assets[]; .id==961640565 and .digest=="sha256:2afd5689b1be269531e6bf2450cf97f8ad7d75d24fd2c80297cced9f31b960ff")'
