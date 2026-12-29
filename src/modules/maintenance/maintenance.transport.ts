@@ -235,7 +235,25 @@ function validateSshEnrollment(action: MaintenanceAction, payload: JsonRecord): 
 const NETBIRD_SETUP_ACTIONS = new Set<MaintenanceAction>(['netbird.setup.catalog','netbird.setup.plan','netbird.setup.apply','netbird.setup.status','netbird.setup.recover']);
 const NETBIRD_SETUP_ID = /^[a-f0-9]{32}$(?![\s\S])/;
 const NETBIRD_SETUP_KEY = /^[A-Za-z0-9_-]{12,128}$(?![\s\S])/;
-const NETBIRD_URL = /^https:\/\/[A-Za-z0-9.-]{3,242}(?::443)?\/?$(?![\s\S])/;
+const NETBIRD_CLOUD = 'https://api.netbird.io';
+function netbirdFixedOrigin(origin: unknown, ip: unknown): boolean {
+    // Match the dedicated fixed-origin client policy; no URL parsing,
+    // normalization, name resolution, external endpoints, or port overrides.
+    if (typeof origin !== 'string' || origin.length > 253 || !/^https:\/\/[a-z0-9.-]+$(?![\s\S])/.test(origin)) return false;
+    const hostname = origin.slice(8);
+    const labels = hostname.split('.');
+    if (labels.length < 2 || !/[a-z]/.test(labels[labels.length - 1]) ||
+        !labels.every(label=>/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$(?![\s\S])/.test(label)) ||
+        hostname === 'netbird.io' || /\.(?:netbird\.io|localhost|local|internal|test|invalid|example|onion)$(?![\s\S])/.test(hostname)) return false;
+    if (typeof ip !== 'string' || !/^[0-9]{1,3}(?:\.[0-9]{1,3}){3}$(?![\s\S])/.test(ip)) return false;
+    const octets = ip.split('.').map(Number);
+    if (octets.some(o=>o>255) || octets.join('.')!==ip) return false;
+    const [a,b,c] = octets;
+    return !(a===0 || a===10 || a===127 || a>=224 ||
+        a===100 && b>=64 && b<=127 || a===169 && b===254 || a===172 && b>=16 && b<=31 ||
+        a===192 && (b===0 && (c===0 || c===2) || b===88 && c===99 || b===168) ||
+        a===198 && (b===18 || b===19 || b===51 && c===100) || a===203 && b===0 && c===113);
+}
 function validateNetbirdSetup(action: MaintenanceAction, payload: JsonRecord): void {
     if (!NETBIRD_SETUP_ACTIONS.has(action)) return;
     const exact = (fields: string[]) => Object.keys(payload).length === fields.length && Object.keys(payload).every(k => fields.includes(k));
@@ -244,10 +262,12 @@ function validateNetbirdSetup(action: MaintenanceAction, payload: JsonRecord): v
     if (action === 'netbird.setup.catalog') valid = exact([]);
     else if (action === 'netbird.setup.status' || action === 'netbird.setup.recover') valid = exact(['planId']) && id;
     else if (action === 'netbird.setup.plan') {
-        valid = exact(['includePanel','nodeUuids','join','managementUrl']) && typeof payload.includePanel === 'boolean' && typeof payload.join === 'boolean' &&
+        const fields = ['includePanel','nodeUuids','join','managementUrl'];
+        if (payload.join === true) fields.push('fixedOriginIp');
+        valid = exact(fields) && typeof payload.includePanel === 'boolean' && typeof payload.join === 'boolean' &&
             Array.isArray(payload.nodeUuids) && payload.nodeUuids.length <= 3 && (payload.includePanel || payload.nodeUuids.length > 0) &&
             payload.nodeUuids.every(v => typeof v === 'string' && SSH_NODE_UUID.test(v)) && new Set(payload.nodeUuids.map(v => v.toLowerCase())).size === payload.nodeUuids.length &&
-            typeof payload.managementUrl === 'string' && NETBIRD_URL.test(payload.managementUrl) && (payload.join || payload.managementUrl === 'https://api.netbird.io');
+            (payload.join === true ? netbirdFixedOrigin(payload.managementUrl,payload.fixedOriginIp) : payload.managementUrl === NETBIRD_CLOUD);
     } else if (action === 'netbird.setup.apply') {
         const keys = payload.setupKeys;
         valid = exact(['planId','setupKeys']) && id && isRecord(keys) && Object.keys(keys).length <= 4 &&
