@@ -1,0 +1,44 @@
+name: Transfer audited RC9 candidate without latest promotion
+on:
+  push:
+    branches: [release/v63-rc9-telegram-transfer]
+    paths: ['.github/workflows/transfer-v63-rc9.yml']
+permissions:
+  actions: read
+  contents: write
+jobs:
+  publish:
+    if: github.repository == 'samur005/backend-X' && github.ref == 'refs/heads/release/v63-rc9-telegram-transfer'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: 3.4.11-x.37-v63-rc9-telegram
+      SOURCE: 5cadd992a4c5804e81fbf038ea03706fcfa0e05c
+    steps:
+      - name: Transfer exact immutable artifact to non-latest prerelease
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/52539601801" | jq -e '.conclusion=="success" and .head_sha=="eb7d6af09cd9862a4eb42c6b05bf8a7a23a19a47"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18152871275" | jq -e '.expired==false and .digest=="sha256:9f733ac30f2c034e078f20f7f4e0f6d602484517ae51e138aa46750339fa5892" and .workflow_run.id==52539601801 and .size_in_bytes==192953238'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/52540891820" | jq -e '.conclusion=="success" and .head_sha=="eac5660cd4022df87a9c999595e555c2b13ef931"'
+          gh api "repos/$GITHUB_REPOSITORY/releases/latest" | jq -e '.tag_name=="3.4.11-x.37-v63-rc8-direct"'
+          d="$RUNNER_TEMP/exact"; mkdir -p "$d"
+          curl -fLsS --retry 2 --connect-timeout 15 --max-time 180 -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/18152871275/zip" -o "$d/artifact.zip"
+          printf '%s  %s\n' 9f733ac30f2c034e078f20f7f4e0f6d602484517ae51e138aa46750339fa5892 "$d/artifact.zip" | sha256sum -c -
+          mkdir "$d/assets"; unzip -q "$d/artifact.zip" -d "$d/assets"
+          cd "$d/assets"
+          sha256sum -c SHA256SUMS.txt
+          test "$(stat -c '%s' "image-$VERSION-linux-amd64.tar.gz")" = 179290463
+          printf '%s  %s\n' c0919d90be6a9b5379d8eb64c957b6fc3d1314a211a0f870b9f57120030de567 "image-$VERSION-linux-amd64.tar.gz" | sha256sum -c -
+          grep -Fx sha256:caf6795339544899451ba7d42535a4a8acdd6236398db363402e2df86ad7c7b4 IMAGE_ID.txt
+          grep -Fx "backend=$SOURCE" SOURCES.txt
+          grep -Fx frontend=f7d7890c93c5dfeae8a2aab332f87459205dd76f SOURCES.txt
+          grep -Fx arch=linux/amd64 SOURCES.txt
+          test -z "$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$VERSION" --jq '.[].ref')"
+          gh release create "$VERSION" ./* --repo "$GITHUB_REPOSITORY" --target "$SOURCE" --title "Remnawave X RC9 Telegram backup encryption option (amd64)" --notes 'Exact combined RC9 artifact from CI run 52539601801 and independent audit 52540891820; installer isolated upgrade verified in 52542289001. Adds a configurable age encryption option for Telegram backups, default off for fresh configuration, explicit risk acknowledgement for plaintext mode, new verification after mode or destination changes. Existing encrypted settings and schedules preserved. Exact RC8 upgrade and fresh migrations proved. Prerelease for guarded deployment only; stable main and latest remain RC8. No other management or restore gates changed.' --prerelease --latest=false
+          gh release view "$VERSION" --repo "$GITHUB_REPOSITORY" --json url,isPrerelease,tagName,assets
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$VERSION" | jq -e --arg v "$VERSION" '.tag_name==$v and .prerelease==true and .draft==false and (.assets|length)==5 and any(.assets[]; .name==("image-"+$v+"-linux-amd64.tar.gz") and .size==179290463 and .digest=="sha256:c0919d90be6a9b5379d8eb64c957b6fc3d1314a211a0f870b9f57120030de567")'
+          gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$VERSION" | jq -e --arg s "$SOURCE" '.object.type=="commit" and .object.sha==$s'
+          gh api "repos/$GITHUB_REPOSITORY/releases/latest" | jq -e '.tag_name=="3.4.11-x.37-v63-rc8-direct"'
+          echo EXACT_RC9_PRERELEASE_TRANSFER_VERIFIED
