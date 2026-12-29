@@ -1,0 +1,29 @@
+name: Promote deployed verified RC6 to stable latest
+on:
+  push:
+    branches: [release/v63-candidate-rc6-lock]
+    paths: ['.github/workflows/promote-rc6-lock.yml']
+permissions:
+  contents: write
+jobs:
+  promote:
+    if: github.repository == 'samur005/backend-X' && github.ref == 'refs/heads/release/v63-candidate-rc6-lock'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: 3.4.11-x.37-v63-rc6-lock
+      SOURCE: 340fd198d1a36a721abc24919c951b1e6ee5ccae
+    steps:
+      - name: Promote exact deployed archive without altering bytes or tags
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$SOURCE"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$VERSION" --jq .object.sha)" = "$SOURCE"
+          gh api "repos/$GITHUB_REPOSITORY/releases/501799991" | jq -e --arg version "$VERSION" --arg source "$SOURCE" '.tag_name==$version and .target_commitish==$source and .prerelease==true and .draft==false and any(.assets[]; .id==962450927 and .size==179292381 and .digest=="sha256:5436864c829320c293d37c304660c87e48c7c5dfdd05c27037c5a16c453fce13")'
+          gh api "repos/$GITHUB_REPOSITORY/releases/latest" | jq -e '.id==501640627 and .tag_name=="3.4.11-x.37-v62-route-gate-hotfix" and .prerelease==false'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/52437818638" | jq -e '.conclusion=="success" and .head_sha=="8f8173efc1bab2d67890f7f875f2ddf76e6b89ac"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/52438689627" | jq -e '.conclusion=="success" and .head_sha=="3657130bce2eff768ea045ae580b2e6bcec80ba9"'
+          notes='Exact deployed and verified RC6 artifact from CI run 52437818638 and independent audit 52438689627. Includes 79 frontend tests, 22 route regression tests, actual PostgreSQL 18 Prisma pool=3 proof, fresh install and upgrade from the second narrow-lock hotfix. Stable Linux amd64 release, frontend source 7536d915c72923dd3ba5b9eb0be4bc5ee6353805; installer 3.8.4-x.18 pins the exact immutable archive. NetBird local/remote AMD64 installation is qualified; automatic JOIN, ARM64 installation, direct/reverse-SSh cascade creation, management fallback, ACME certificate issuance/renewal, and database/cache restore writes remain gated pending qualification. Existing working routes are not changed automatically. Actual artifact bytes, checksums and tags unchanged.'
+          gh api --method PATCH "repos/$GITHUB_REPOSITORY/releases/501799991" -F prerelease=false -f make_latest=true -f name='Remnawave X RC6 (amd64)' -f body="$notes" | jq -e --arg version "$VERSION" '.tag_name==$version and .id==501799991 and .prerelease==false and .draft==false'
+          gh api "repos/$GITHUB_REPOSITORY/releases/latest" | jq -e --arg version "$VERSION" '.tag_name==$version and .id==501799991 and .prerelease==false and any(.assets[]; .id==962450927 and .size==179292381 and .digest=="sha256:5436864c829320c293d37c304660c87e48c7c5dfdd05c27037c5a16c453fce13")'
