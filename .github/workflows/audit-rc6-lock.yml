@@ -1,0 +1,45 @@
+name: Audit exact combined RC6 artifact without publishing
+on:
+  push:
+    branches: [release/v63-candidate-rc6-lock]
+    paths: ['.github/workflows/audit-rc6-lock.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  audit:
+    if: github.repository == 'samur005/backend-X' && github.ref == 'refs/heads/release/v63-candidate-rc6-lock'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: 3.4.11-x.37-v63-rc6-lock
+      SOURCE: 340fd198d1a36a721abc24919c951b1e6ee5ccae
+      FRONTEND: 7536d915c72923dd3ba5b9eb0be4bc5ee6353805
+    steps:
+      - name: Validate exact CI artifact digest, checksums and image provenance
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/52437818638" | jq -e '.conclusion=="success" and .head_sha=="8f8173efc1bab2d67890f7f875f2ddf76e6b89ac"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18109742183" | jq -e '.expired==false and .digest=="sha256:7f98429438ed4355b7b480016ae82e02d7e92b390a7b8fca9b958ba5b5ba4bba" and .workflow_run.id==52437818638 and .size_in_bytes==192954452'
+          d="$RUNNER_TEMP/exact"; mkdir -p "$d"
+          curl -fLsS --retry 2 --connect-timeout 15 --max-time 180 -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/18109742183/zip" -o "$d/artifact.zip"
+          printf '%s  %s\n' 7f98429438ed4355b7b480016ae82e02d7e92b390a7b8fca9b958ba5b5ba4bba "$d/artifact.zip" | sha256sum -c -
+          mkdir "$d/assets"; unzip -q "$d/artifact.zip" -d "$d/assets"
+          cd "$d/assets"
+          sha256sum -c SHA256SUMS.txt
+          cat SHA256SUMS.txt IMAGE_ID.txt SOURCES.txt
+          img="image-$VERSION-linux-amd64.tar.gz"
+          stat -c '%s %n' "$img"
+          gzip -t "$img"
+          grep -Fx "backend=$SOURCE" SOURCES.txt
+          grep -Fx "frontend=$FRONTEND" SOURCES.txt
+          grep -Fx arch=linux/amd64 SOURCES.txt
+          docker load -i "$img"
+          ref="ghcr.io/samur005/backend-x:$VERSION"
+          id=$(docker image inspect "$ref" --format '{{.Id}}')
+          test "$id" = "$(cat IMAGE_ID.txt)"
+          docker image inspect "$ref" --format '{{json .Config.Labels}}' | jq -e --arg b "$SOURCE" --arg f "$FRONTEND" --arg v "$VERSION" '.["org.opencontainers.image.revision"]==$b and .["io.remnawave.frontend.revision"]==$f and .["org.opencontainers.image.version"]==$v'
+          docker image inspect "$ref" --format '{{.Os}}/{{.Architecture}}' | grep -Fx linux/amd64
+          test -z "$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$VERSION" --jq '.[].ref')"
+          echo EXACT_RC6_ARTIFACT_AUDITED_NO_PUBLICATION
