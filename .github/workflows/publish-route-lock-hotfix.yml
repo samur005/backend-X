@@ -1,0 +1,39 @@
+name: Publish exact independently verified narrow-lock hotfix without latest
+on:
+  push:
+    branches: [release/v62-route-lock-hotfix]
+    paths: ['.github/workflows/publish-route-lock-hotfix.yml']
+permissions:
+  contents: write
+  actions: read
+jobs:
+  publish:
+    if: github.repository == 'samur005/backend-X' && github.ref == 'refs/heads/release/v62-route-lock-hotfix'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: 3.4.11-x.37-v62-route-lock-hotfix
+      SOURCE: 196926ffbc65566462ebc48af8d8702acd670ed4
+    steps:
+      - name: Verify completed CI and promote exactly its immutable artifact to a prerelease
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/52419104848" | jq -e '.conclusion=="success" and .head_sha=="233a6994b05d1186a83adeb2b828ed8de65bdec6"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18100603724" | jq -e '.expired==false and .digest=="sha256:75fbe44434a93f20b1e24aab444f6dfb04de95fa0e36b4461d1fc8a342d9ef17" and .workflow_run.id==52419104848'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/52418631270" | jq -e '.conclusion=="success" and .head_sha=="6e1795c9b0187842bb6581c3a0b8a234c171a0c3"'
+          d="$RUNNER_TEMP/exact"; mkdir -p "$d"
+          curl -fLsS --retry 2 --connect-timeout 15 --max-time 180 -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/18100603724/zip" -o "$d/artifact.zip"
+          printf '%s  %s\n' 75fbe44434a93f20b1e24aab444f6dfb04de95fa0e36b4461d1fc8a342d9ef17 "$d/artifact.zip" | sha256sum -c -
+          mkdir "$d/assets"; unzip -q "$d/artifact.zip" -d "$d/assets"
+          cd "$d/assets"
+          sha256sum -c SHA256SUMS.txt
+          test "$(stat -c '%s' "image-$VERSION-linux-amd64.tar.gz")" = 179279789
+          printf '%s  %s\n' 9510bb1c42425deaa8575cafe3489eb3571a8c1f5ba9d78a7fcd202859e69a64 "image-$VERSION-linux-amd64.tar.gz" | sha256sum -c -
+          grep -Fx sha256:e373edac291e48fb754f51880380ae511056ecb873a7d441a1e359417ec01f85 IMAGE_ID.txt
+          grep -Fx "backend=$SOURCE" SOURCES.txt
+          grep -Fx frontend=e57b4d246753480497d4cbe0583ec6d03d03cb21 SOURCES.txt
+          grep -Fx arch=linux/amd64 SOURCES.txt
+          test -z "$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$VERSION" --jq '.[].ref')"
+          gh release create "$VERSION" ./* --repo "$GITHUB_REPOSITORY" --target "$SOURCE" --title "Remnawave X RC5 narrow-lock route hotfix (amd64)" --notes 'Exact tested artifact from CI run 52419104848; real PostgreSQL18 Prisma pool=3 proof 52418631270. Direct unmanaged routes use narrow locks and preserve pinning. This is a prerelease for guarded production verification, not latest; existing main and installer pins unchanged.' --prerelease --latest=false
+          gh release view "$VERSION" --repo "$GITHUB_REPOSITORY" --json url,isPrerelease,tagName,assets
