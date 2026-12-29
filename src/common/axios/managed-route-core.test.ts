@@ -11,13 +11,16 @@ const base:NodeRow={nodeUuid:ID,address:'node.example.net',port:2222,disabled:fa
 class DB implements RouteStore{
     row:NodeRow|null={...base};writes=0;failCas=false;ambiguous=false;locked=false;
     changeAfterCommit:string|null=null;
+    beforeCas:()=>void=()=>{};now:()=>number=()=>0;lastExpires:number|null=null;
     async read(id:string){assert.equal(id,ID);return this.row?{...this.row}:null;}
     async withLocked<T>(id:string,_max:number,run:(row:NodeRow|null)=>Promise<T>){
         assert.ok(!this.locked);this.locked=true;
         try{return await run(await this.read(id));}finally{this.locked=false;}
     }
-    async cas(exp:Snapshot,old:string|null,next:string|null){
+    async cas(exp:Snapshot,old:string|null,next:string|null,expiresMs:number){
         assert.equal(exp.nodeUuid,ID);
+        this.lastExpires=expiresMs;this.beforeCas();
+        if(this.now()>=expiresMs)return null;
         if(this.failCas||!this.row||this.row.generation!==BigInt(exp.generation!)||
            this.row.proxy!==old||mode(this.row)!==exp.mode)return null;
         this.row.proxy=next;this.row.generation!++;this.writes++;
@@ -27,7 +30,7 @@ class DB implements RouteStore{
     }
 }
 function setup(){
-    const db=new DB();let now=100000;
+    const db=new DB();let now=100000;db.now=()=>now;
     const calls:ProbeTarget[]=[];
     const state:{health:HealthState,broker:ManagedBroker|null}={health:'verified',broker:BROKER};
     const manager=new ManagedRouteManager(db,{
@@ -71,6 +74,14 @@ test('CAS requires fresh one-use authenticated proof, exact snapshot, identity a
     assert.equal(db.writes,0);
     p=await manager.probe(snapshot,'reverse');
     assert.ok(await manager.compareAndSet(snapshot,'reverse',p.proof!));
+    assert.equal(await manager.compareAndSet(snapshot,'reverse',p.proof!),false);
+});
+test('CAS passes the original deadline; the store can refuse after a lock wait',async()=>{
+    const {db,manager,advance}=setup(),snapshot=(await manager.snapshot(ID))!;
+    const p=await manager.probe(snapshot,'reverse');assert.equal(p.health,'verified');
+    advance(29500);db.beforeCas=()=>advance(1000);
+    assert.equal(await manager.compareAndSet(snapshot,'reverse',p.proof!),false);
+    assert.equal(db.lastExpires,130000);assert.equal(db.writes,0);
     assert.equal(await manager.compareAndSet(snapshot,'reverse',p.proof!),false);
 });
 test('reverse probe uses private transport and direct probe bypass allowed only for managed route',async()=>{

@@ -128,14 +128,14 @@ export class ManagedRouteRepository implements RouteStore {
             return run({...row,lifecycleRevision:rev[0].revision});
         },{maxWait:5000,timeout:maxMs+10000,isolationLevel:'ReadCommitted'});
     }
-    async cas(expected:Snapshot,oldMarker:string|null,nextMarker:string|null):Promise<bigint|null>{
+    async cas(expected:Snapshot,oldMarker:string|null,nextMarker:string|null,expiresMs:number):Promise<bigint|null>{
         if(!isUuid(expected.nodeUuid)||!isPin(expected.pin)||!safeGeneration(expected.generation)||
-           expected.port!==2222||!expected.enabled) throw new ManagedRouteError();
+           expected.port!==2222||!expected.enabled||!Number.isSafeInteger(expiresMs)||expiresMs<1) throw new ManagedRouteError();
         // Backend DB only, no unsafe raw SQL / host-side write.
         const rows=await this.db.$queryRaw<Array<{generation:bigint|null}>>`
             SELECT public.rwx_management_route_cas(
                 ${expected.nodeUuid}::uuid,${expected.address}::text,${expected.pin}::text,
-                ${BigInt(expected.generation!)}::bigint,${oldMarker}::text,${nextMarker}::text
+                ${BigInt(expected.generation!)}::bigint,${oldMarker}::text,${nextMarker}::text,${BigInt(expiresMs)}::bigint
             ) AS generation
         `;
         if(rows.length!==1||rows[0].generation!==null&&typeof rows[0].generation!=='bigint')

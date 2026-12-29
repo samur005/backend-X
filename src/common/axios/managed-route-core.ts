@@ -122,7 +122,8 @@ export interface RouteStore {
     withOrdinaryLocked?<T>(nodeUuid:string,maxMs:number,run:(row:NodeRow|null,admit?:LockedAdmission)=>Promise<T>):Promise<T>;
     withPlainInitialLocked?<T>(plan:PlainInitialRoute,maxMs:number,run:(ready:boolean)=>Promise<T>):Promise<T>;
     withPlainClaimLocked?<T>(nodeUuid:string,maxMs:number,run:(row:NodeRow|null)=>Promise<T>):Promise<T>;
-    cas(expected: Snapshot, oldMarker:string|null, nextMarker:string|null):Promise<bigint|null>;
+    // Deadline must be enforced by the database after acquiring its row locks.
+    cas(expected: Snapshot, oldMarker:string|null, nextMarker:string|null, expiresMs:number):Promise<bigint|null>;
 }
 export interface HealthTransport {
     probe(target: ProbeTarget): Promise<HealthState>;
@@ -311,7 +312,7 @@ export class ManagedRouteManager {
         const verified=this.#proofs.get(proof);
         this.#proofs.delete(proof);
         if(!verified || verified.route!==target || !sameSnapshot(verified.snapshot,snapshot) ||
-           this.clock()<verified.at || this.clock()-verified.at>30000 ||
+           this.clock()<verified.at || this.clock()-verified.at>=30000 ||
            snapshot.mode===target || !['direct','reverse'].includes(snapshot.mode) ||
            !isUuid(snapshot.nodeUuid) || !isPin(snapshot.pin)||!safeGeneration(snapshot.generation))return false;
         // Re-read fresh config and derive exact markers from private store.
@@ -321,7 +322,13 @@ export class ManagedRouteManager {
         const oldMarker=snapshot.mode==='direct'?null:broker.marker;
         if(row.proxy!==oldMarker)return false;
         const nextMarker=target==='direct'?null:broker.marker;
-        const changed=await this.store.cas(snapshot,oldMarker,nextMarker);
+        // The proof may expire while the SQL CAS is waiting behind a writer.
+        // Carry the original absolute deadline to the DB; re-reading the row
+        // or broker must never mint a fresh health proof or extend this time.
+        const expiresMs=verified.at+30000;
+        const now=this.clock();
+        if(!Number.isSafeInteger(expiresMs)||now<verified.at||now>=expiresMs)return false;
+        const changed=await this.store.cas(snapshot,oldMarker,nextMarker,expiresMs);
         if(changed===null)return false; // SQL guarantees no write for NULL only.
         if(changed!==BigInt(snapshot.generation!)+1n)throw new ManagedRouteError();
         // Confirm resulting state; subsequent manual edit makes outcome
