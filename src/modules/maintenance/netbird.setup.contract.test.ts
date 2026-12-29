@@ -3,9 +3,13 @@ import { test } from 'node:test';
 import { validateMaintenanceRequest, MaintenanceInputError } from './maintenance.transport';
 
 const node='7e234a94-c8f5-4e16-b25b-698d4ffe8b66', id='a'.repeat(32), key='one-time-fixture-123456', cloud='https://api.netbird.io';
-const plan={includePanel:true,nodeUuids:[node],join:true,managementUrl:cloud};
-test('setup plan only accepts explicit and distinct enrolled-target identities and HTTPS origin',()=>{
+const install={includePanel:true,nodeUuids:[node],join:false,managementUrl:cloud};
+const plan={includePanel:true,nodeUuids:[node],join:true,managementUrl:'https://mesh.example.net',fixedOriginIp:'8.8.4.4'};
+test('setup plan only accepts explicit and distinct enrolled-target identities and approved fixed HTTPS origin',()=>{
     assert.deepEqual(validateMaintenanceRequest({action:'netbird.setup.plan',payload:plan,confirm:false}).payload,plan);
+    assert.deepEqual(validateMaintenanceRequest({action:'netbird.setup.plan',payload:install,confirm:false}).payload,install);
+    assert.throws(()=>validateMaintenanceRequest({action:'netbird.setup.plan',payload:{...install,join:true}}),MaintenanceInputError);
+    assert.throws(()=>validateMaintenanceRequest({action:'netbird.setup.plan',payload:{...plan,managementUrl:cloud}}),MaintenanceInputError);
     for (const payload of [{...plan,nodeUuids:[node,node]},{...plan,nodeUuids:['../etc']},{...plan,nodeUuids:['a','b','c','d']},{...plan,includePanel:false,nodeUuids:[]},{...plan,managementUrl:'http://api.netbird.io'},{...plan,managementUrl:'https://api.netbird.io@evil.com'},{...plan,managementUrl:'https://api.netbird.io/path'},{...plan,script:'echo hi'},{...plan,join:false,managementUrl:'https://custom.netbird.io'}])
         assert.throws(()=>validateMaintenanceRequest({action:'netbird.setup.plan',payload}),MaintenanceInputError);
 });
