@@ -245,7 +245,7 @@ jobs:
           assert json.loads((p/'rwx-default-old.json').read_text())==json.loads((p/'rwx-default-removed.json').read_text())
           PY
           # Verify actual upgrade from currently released RC8 with the exact fixture DB.
-          curl -fLsS --retry 3 --connect-timeout 20 --max-time 1800 https://github.com/samur005/backend-X/releases/download/3.4.11-x.37-v63-rc8-direct/image-3.4.11-x.37-v63-rc9-telegram-linux-amd64.tar.gz -o "$RUNNER_TEMP/rwx-rc8.tar.gz"
+          curl -fLsS --retry 3 --connect-timeout 20 --max-time 1800 https://github.com/samur005/backend-X/releases/download/3.4.11-x.37-v63-rc8-direct/image-3.4.11-x.37-v63-rc8-direct-linux-amd64.tar.gz -o "$RUNNER_TEMP/rwx-rc8.tar.gz"
           printf '%s  %s\n' ff4713826cc44cb5013616127d90f5fc0692c1cc436bfc47503aa622e502b809 "$RUNNER_TEMP/rwx-rc8.tar.gz" | sha256sum -c -
           test "$(stat -c %s "$RUNNER_TEMP/rwx-rc8.tar.gz")" = 179285777
           gzip -t "$RUNNER_TEMP/rwx-rc8.tar.gz"
