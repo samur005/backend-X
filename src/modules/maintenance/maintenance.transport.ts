@@ -94,7 +94,9 @@ export type MaintenanceAction = (typeof ACTIONS)[number];
 const CACHE_MIGRATION_TRANSPORT_WRITES_ENABLED: boolean = false;
 const cascadeActions = new Set<string>(CASCADE_ACTIONS);
 const directCascadeActions = new Set<string>(DIRECT_CASCADE_ACTIONS);
-export const CERTIFICATE_WIZARD_RELEASE_VERIFIED = false;
+// Qualified host implementation admits HTTP-01 standalone/webroot only;
+// the host re-evaluates the saved lineage/consumer on every plan/apply.
+export const CERTIFICATE_WIZARD_RELEASE_VERIFIED = true;
 const CERTIFICATE_WIZARD_ACTIONS = new Set(['certificates.catalog','certificates.plan','certificates.apply','certificates.recover']);
 const ALLOWED_ACTIONS = new Set<string>(ACTIONS.filter(action => (CASCADE_RELEASE_VERIFIED || !cascadeActions.has(action)) && (DIRECT_CASCADE_RELEASE_VERIFIED || !directCascadeActions.has(action)) && (CERTIFICATE_WIZARD_RELEASE_VERIFIED || !CERTIFICATE_WIZARD_ACTIONS.has(action))));
 
@@ -266,7 +268,7 @@ export function validateCertificateWizard(action: MaintenanceAction, p: JsonReco
     if(action==='certificates.catalog')valid=exact([]);
     else if(action==='certificates.apply')valid=exact(['planId'])&&id(p.planId);
     else if(action==='certificates.recover')valid=exact(['operationId'])&&id(p.operationId);
-    else if(p.kind==='issue')valid=exact(['kind','domain','source','wildcard'])&&fqdn(p.domain)&&name(p.source)&&typeof p.wildcard==='boolean'&&!(p.source==='standalone'&&p.wildcard);
+    else if(p.kind==='issue')valid=exact(['kind','domain','source','wildcard'])&&fqdn(p.domain)&&name(p.source)&&p.wildcard===false;
     else if(p.kind==='renew')valid=exact(['kind','name','force'])&&name(p.name)&&typeof p.force==='boolean';
     if(!valid)throw new MaintenanceInputError('Invalid certificate wizard request');
 }
