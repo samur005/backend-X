@@ -426,3 +426,46 @@ test('qualified reverse cascade gate admits only explicit actions and validated 
     }
     assert.throws(() => validateMaintenanceRequest({ action: 'tunnels.cascade.plan', payload: { ...spec, sshCommand: 'not permitted' } }), MaintenanceInputError);
 });
+
+test('NetBird fixed-origin JOIN plan requires the exact approved control origin and one public IP', () => {
+    const node='7e234a94-c8f5-4e16-b25b-698d4ffe8b66';
+    const install={includePanel:true,nodeUuids:[node],join:false,managementUrl:'https://api.netbird.io'};
+    const join={...install,join:true,managementUrl:'https://mesh.example.net',fixedOriginIp:'8.8.4.4'};
+    const check=(payload:unknown)=>validateMaintenanceRequest({action:'netbird.setup.plan',payload});
+    assert.deepEqual(check(install).payload,install);
+    assert.deepEqual(check(join).payload,join);
+    assert.throws(()=>check({...install,fixedOriginIp:join.fixedOriginIp}), MaintenanceInputError);
+    assert.throws(()=>check({...install,managementUrl:join.managementUrl}), MaintenanceInputError);
+    assert.throws(()=>check({...join,fixedOriginIp:undefined}), MaintenanceInputError);
+    for(const managementUrl of ['https://api.netbird.io','https://netbird.io','https://x.netbird.io','https://mesh.example.net/',
+        'https://mesh.example.net:443','https://mesh.example.net/path','https://mesh.example.net?x=1',
+        'https://u@mesh.example.net','https://Mesh.example.net','https://8.8.4.4','https://mesh.local',
+        'https://mesh.internal','https://mesh.example','https://mesh..example.net','https://-mesh.example.net',
+        'https://mesh.example.net\n','http://mesh.example.net'])
+        assert.throws(()=>check({...join,managementUrl}), MaintenanceInputError);
+    for(const fixedOriginIp of ['0.0.0.1','10.0.0.1','100.64.0.1','100.127.255.255','127.0.0.1','169.254.169.254','172.16.0.1',
+        '172.31.255.255','192.0.0.1','192.0.2.1','192.168.0.1','192.88.99.1','198.18.0.1','198.19.0.1',
+        '198.51.100.1','203.0.113.1','224.0.0.1','240.0.0.1','255.255.255.255','256.0.0.1','08.8.4.4',
+        '8.8.4.4/32','8.8.4.4:443','8.8.4.4\n','::ffff:8.8.4.4','8.8.4.4 8.8.8.8'])
+        assert.throws(()=>check({...join,fixedOriginIp}), MaintenanceInputError);
+    for(const payload of [{...join,nodeUuids:[node,node.toUpperCase()]},{...join,includePanel:false,nodeUuids:[]},
+        {...join,setupKeys:{panel:'private-setup-key-123456'}},{...join,confirm:true}])
+        assert.throws(()=>check(payload),e=>e instanceof MaintenanceInputError&&!e.message.includes('private-setup-key'));
+});
+
+test('fixed-origin JOIN plan forwards only to the existing local maintenance transport; apply remains explicitly confirmed', async()=>{
+    const payload={includePanel:true,nodeUuids:[],join:true,managementUrl:'https://mesh.example.net',fixedOriginIp:'8.8.4.4'};
+    const result={status:'ok',state:'planned',planId:'a'.repeat(32),applyEnabled:false,join:true,managementUrl:payload.managementUrl,fixedOriginIp:payload.fixedOriginIp};
+    const body=JSON.stringify({ok:true,result});
+    const {transport,requests}=fakeTransport(fakeResponse({'content-type':'application/json','content-length':String(Buffer.byteLength(body))},body));
+    assert.deepEqual(await transport.execute({action:'netbird.setup.plan',payload}),{ok:true,result});
+    assert.equal(requests[0].options.socketPath,MAINTENANCE_SOCKET);
+    assert.equal(requests[0].options.hostname,undefined);
+    assert.deepEqual(JSON.parse(requests[0].body!),{action:'netbird.setup.plan',payload,confirm:false});
+    const apply={planId:result.planId,setupKeys:{panel:'one-time-fixture-123456'}};
+    assert.throws(()=>validateMaintenanceRequest({action:'netbird.setup.apply',payload:apply}),/Explicit confirmation required/);
+    assert.deepEqual(validateMaintenanceRequest({action:'netbird.setup.apply',payload:apply,confirm:true}).payload,apply);
+    // The apply request accepts only the already-bound plan ID and one-time keys;
+    // changing the address or origin at apply time is never accepted.
+    assert.throws(()=>validateMaintenanceRequest({action:'netbird.setup.apply',payload:{...apply,fixedOriginIp:'8.8.8.8'},confirm:true}),MaintenanceInputError);
+});
