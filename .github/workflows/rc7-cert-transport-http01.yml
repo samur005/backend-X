@@ -1,0 +1,28 @@
+name: Qualified certificate transport contract (RC7 candidate)
+on:
+  push:
+    branches: [test/rc7-cert-transport-http01]
+    paths:
+      - 'src/modules/maintenance/maintenance.transport.ts'
+      - 'src/modules/maintenance/certificate-wizard.contract.test.ts'
+      - '.github/workflows/rc7-cert-transport-http01.yml'
+permissions:
+  contents: read
+jobs:
+  contract:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.3.3'
+      - name: Verify exact certificate and existing maintenance transport contracts
+        shell: bash
+        run: |
+          set -euo pipefail
+          bun --version
+          bun test src/modules/maintenance/certificate-wizard.contract.test.ts src/modules/maintenance/maintenance.transport.test.ts src/modules/maintenance/tunnels.direct.contract.test.ts src/modules/maintenance/netbird.setup.contract.test.ts
+          echo QUALIFIED_CERTIFICATE_TRANSPORT_OK
