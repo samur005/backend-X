@@ -1,0 +1,53 @@
+name: Promote deployed RC8 exact release to stable
+on:
+  push:
+    branches: [release/v63-rc8-direct-stable-promotion]
+    paths: ['.github/workflows/promote-v63-rc8.yml']
+permissions:
+  contents: write
+  actions: read
+jobs:
+  promote:
+    if: github.repository == 'samur005/backend-X' && github.ref == 'refs/heads/release/v63-rc8-direct-stable-promotion'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: 3.4.11-x.37-v63-rc8-direct
+      SOURCE: c65ae9af5bc76ab9382717ae1137ee117ee397e6
+    steps:
+      - name: Promote exact deployed archive without altering bytes or tags
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$SOURCE"
+          test "$(gh api "repos/samur005/frontend-X/git/ref/heads/main" --jq .object.sha)" = 7536d915c72923dd3ba5b9eb0be4bc5ee6353805
+          test "$(gh api "repos/samur005/remnawave-reverse-proxy-X/git/ref/heads/main" --jq .object.sha)" = 5e7ea1672530ad8679094d5d7750bc05dd782441
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$VERSION" --jq .object.sha)" = "$SOURCE"
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$VERSION" > "$RUNNER_TEMP/before.json"
+          jq -e --arg version "$VERSION" --arg source "$SOURCE" '.tag_name==$version and .target_commitish==$source and .prerelease==true and .draft==false' "$RUNNER_TEMP/before.json"
+          release_id=$(jq -er '.id' "$RUNNER_TEMP/before.json")
+          cat > "$RUNNER_TEMP/exact-assets.json" <<'JSON'
+          [
+            {"id":962851852,"name":"image-3.4.11-x.37-v63-rc8-direct-linux-amd64.tar.gz","size":179285777,"digest":"sha256:ff4713826cc44cb5013616127d90f5fc0692c1cc436bfc47503aa622e502b809"},
+            {"id":962851849,"name":"IMAGE_ID.txt","size":72,"digest":"sha256:d5bc96e12e653ad1d3066061e953a50691d47b84820a949dca93e3b50af908e6"},
+            {"id":962851847,"name":"remnawave-frontend.zip","size":13660819,"digest":"sha256:5f0ebdd5cae23f77d034c52014747becf85a650f6a4fb89fa342acb040b16162"},
+            {"id":962851853,"name":"SHA256SUMS.txt","size":368,"digest":"sha256:da7998d44cf4c2b2ecbb5e890f6f7271e27909e28b491a4ddfda8297f0455402"},
+            {"id":962851862,"name":"SOURCES.txt","size":116,"digest":"sha256:9f7c686f191d8cf033b2342dbe023211255a8d79cb0cc299aa0d3b75311695a3"}
+          ]
+          JSON
+          jq -S 'sort_by(.id)' "$RUNNER_TEMP/exact-assets.json" > "$RUNNER_TEMP/expected.json"
+          jq -S '[.assets[]|{id,name,size,digest}]|sort_by(.id)' "$RUNNER_TEMP/before.json" > "$RUNNER_TEMP/actual.json"
+          cmp "$RUNNER_TEMP/expected.json" "$RUNNER_TEMP/actual.json"
+          gh api "repos/$GITHUB_REPOSITORY/releases/latest" | jq -e '.id==501853466 and .tag_name=="3.4.11-x.37-v63-rc7-qualified" and .prerelease==false'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/52450168203" | jq -e '.conclusion=="success" and .head_sha=="438670f97032c9a0b6a3ba4b48cb8408e4606c64"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/52450970348" | jq -e '.conclusion=="success" and .head_sha=="e34ce8b35127b2ef1dea13647cf32a1f214473c0"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/52451099649" | jq -e '.conclusion=="success" and .head_sha=="61a20a80ff8967fa8c26c722ccb2be5d56825165"'
+          notes='Exact deployed and verified RC8 artifact from CI run 52450168203 and independent audit 52450970348. Includes 79 frontend tests, 22 route and 22 maintenance contract tests, actual PostgreSQL 18 Prisma pool=3 proof, fresh install and upgrade from exact RC7. Stable Linux amd64 backend; installer 3.8.4-x.20 (exact fresh-install CI 52451247717) and 302 host tests. Qualified direct VLESS REALITY cascade with ordinary user verification before and after publication and recovery, plus qualified reverse SSH data cascade with enrolled/pinned SSH nodes and confirmation; HTTP-01 standalone/webroot certificate issue/renew with supported activation and rollback; NetBird package installation on amd64 and arm64 locally and over pinned SSH. Management reserve Reverse SSH, NetBird JOIN, DNS-01 and wildcard, unsupported certificate file-bound restarts, actual database/cache restore writes remain gated pending qualification. Existing working routes are not changed automatically. Actual artifact bytes, checksums and tags unchanged.'
+          gh api --method PATCH "repos/$GITHUB_REPOSITORY/releases/$release_id" -F prerelease=false -f make_latest=true -f name='Remnawave X RC8 (amd64)' -f body="$notes" | jq -e --arg v "$VERSION" --argjson id "$release_id" '.tag_name==$v and .id==$id and .prerelease==false and .draft==false'
+          gh api "repos/$GITHUB_REPOSITORY/releases/latest" > "$RUNNER_TEMP/after.json"
+          jq -e --arg v "$VERSION" --argjson id "$release_id" '.tag_name==$v and .id==$id and .prerelease==false and .draft==false' "$RUNNER_TEMP/after.json"
+          jq -S '[.assets[]|{id,name,size,digest}]|sort_by(.id)' "$RUNNER_TEMP/after.json" > "$RUNNER_TEMP/actual.json"
+          cmp "$RUNNER_TEMP/expected.json" "$RUNNER_TEMP/actual.json"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$VERSION" --jq .object.sha)" = "$SOURCE"
+          jq '{id,tag_name,prerelease,draft,html_url,assets:[.assets[]|{id,name,size,digest}]}' "$RUNNER_TEMP/after.json"
+          echo EXACT_RC8_STABLE_PROMOTION_VERIFIED
