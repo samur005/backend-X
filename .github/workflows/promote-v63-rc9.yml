@@ -1,0 +1,39 @@
+name: Promote deployed RC9 release
+on:
+  push:
+    branches: [release/v63-rc9-telegram-promote]
+    paths: ['.github/workflows/promote-v63-rc9.yml']
+permissions:
+  contents: write
+  actions: read
+jobs:
+  promote:
+    if: github.repository == 'samur005/backend-X' && github.ref == 'refs/heads/release/v63-rc9-telegram-promote'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: 3.4.11-x.37-v63-rc9-telegram
+      SOURCE: 5cadd992a4c5804e81fbf038ea03706fcfa0e05c
+    steps:
+      - name: Promote exact deployed archive without altering bytes or tags
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/52543507989" | jq -e '.conclusion=="success" and .head_sha=="10cd2364fc309277da42a399303f10e9d92c205f"'
+          gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" | jq -e --arg s "$SOURCE" '.object.sha==$s'
+          gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$VERSION" | jq -e --arg s "$SOURCE" '.object.type=="commit" and .object.sha==$s'
+          gh api "repos/$GITHUB_REPOSITORY/releases/latest" | jq -e '.tag_name=="3.4.11-x.37-v63-rc8-direct"'
+          d="$RUNNER_TEMP/receipt"; mkdir -p "$d"
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$VERSION" > "$d/before.json"
+          jq -e --arg v "$VERSION" '.tag_name==$v and .prerelease==true and .draft==false and (.assets|length)==5 and any(.assets[]; .id==965622145 and .name==("image-"+$v+"-linux-amd64.tar.gz") and .size==179290463 and .digest=="sha256:c0919d90be6a9b5379d8eb64c957b6fc3d1314a211a0f870b9f57120030de567")' "$d/before.json"
+          jq -S '[.assets[]|{id,name,size,digest}]|sort_by(.name)' "$d/before.json" > "$d/assets-before.json"
+          gh release edit "$VERSION" --repo "$GITHUB_REPOSITORY" --prerelease=false --latest --title "Remnawave X RC9 — Telegram backup encryption option (amd64)" --notes 'Deployed and verified on Baget: healthy image, 52 users, 171 migrations, five connected nodes, real subscription HTTP 200 and local panel API HTTP 200. Exact RC8 upgrade, archive audit and x.21 isolated maintenance upgrade verified. Adds an optional age encryption switch for Telegram backup configuration. New defaults off; existing encrypted setting preserved; plaintext requires explicit risk acknowledgment and verification. Existing other feature gates unchanged.'
+          gh api "repos/$GITHUB_REPOSITORY/releases/latest" > "$d/after.json"
+          jq -e --arg v "$VERSION" '.tag_name==$v and .prerelease==false and .draft==false' "$d/after.json"
+          test "$(jq -r '.id' "$d/before.json")" = "$(jq -r '.id' "$d/after.json")"
+          jq -S '[.assets[]|{id,name,size,digest}]|sort_by(.name)' "$d/after.json" > "$d/assets-after.json"
+          cmp "$d/assets-before.json" "$d/assets-after.json"
+          gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$VERSION" | jq -e --arg s "$SOURCE" '.object.sha==$s'
+          jq '{id,tag_name,prerelease,draft,html_url}' "$d/after.json"
+          cat "$d/assets-after.json"
+          echo EXACT_DEPLOYED_RC9_PROMOTED
