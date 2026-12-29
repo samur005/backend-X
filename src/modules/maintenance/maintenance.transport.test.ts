@@ -360,6 +360,11 @@ test('Telegram backup and SOCKS operations have fixed payloads, strict confirmat
     assert.deepEqual(validateMaintenanceRequest({action:'telegram.configure',payload:valid,confirm:true}).payload,valid);
     for(const bad of [{...valid,chatId:'@channel'},{...valid,recipient:'AGE-SECRET-KEY-1foo'},{...valid,intervalHours:1},{...valid,url:'https://example.com'},{...valid,token:'SECRET'}])
         assert.throws(()=>validateMaintenanceRequest({action:'telegram.configure',payload:bad,confirm:true}), e=>e instanceof MaintenanceInputError&&!e.message.includes('SECRET'));
+    const plain={...valid,recipient:'',encryptionEnabled:false,plaintextAcknowledged:true};
+    assert.deepEqual(validateMaintenanceRequest({action:'telegram.configure',payload:plain,confirm:true}).payload,plain);
+    for (const bad of [{...plain,plaintextAcknowledged:false},{...plain,encryptionEnabled:true},{...plain,encryptionEnabled:'false'},{...plain,plaintextAcknowledged:'true'}]) {
+        assert.throws(()=>validateMaintenanceRequest({action:'telegram.configure',payload:bad,confirm:true}),MaintenanceInputError);
+    }
     for(const action of ['telegram.test','telegram.proxy.test','telegram.proxy.start','telegram.proxy.stop','telegram.proxy.remove','telegram.age.install','telegram.send']) {
         const payload=action==='telegram.send'?{backupId:null}:{};
         assert.throws(()=>validateMaintenanceRequest({action,payload}),/Explicit confirmation required/);
