@@ -1,0 +1,38 @@
+name: Publish exact independently verified gated hotfix archive without latest
+on:
+  push:
+    branches: [release/v62-route-gate-hotfix]
+    paths: ['.github/workflows/publish-route-gate-hotfix.yml']
+permissions:
+  contents: write
+  actions: read
+jobs:
+  publish:
+    if: github.repository == 'samur005/backend-X' && github.ref == 'refs/heads/release/v62-route-gate-hotfix'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: 3.4.11-x.37-v62-route-gate-hotfix
+      SOURCE: c6de13f8398b8250542870f2a9c85d4a57ef7c4e
+    steps:
+      - name: Verify completed CI and promote exactly its immutable artifact to a prerelease
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/52412321640" | jq -e '.conclusion=="success" and .head_sha=="9beb68feb315a43ea5d54f9e66068ddff49fc242"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18099836484" | jq -e '.expired==false and .digest=="sha256:69a0ab236e2de44e963b040a79b9001f3a02374634d6bb594e0c72800ad28914" and .workflow_run.id==52412321640'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/52412063059" | jq -e '.conclusion=="success" and .head_sha=="6ced3bac7e521d6867070e0b5c411701ffd81174"'
+          d="$RUNNER_TEMP/exact"; mkdir -p "$d"
+          curl -fLsS --retry 2 --connect-timeout 15 --max-time 180 -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/18099836484/zip" -o "$d/artifact.zip"
+          printf '%s  %s\n' 69a0ab236e2de44e963b040a79b9001f3a02374634d6bb594e0c72800ad28914 "$d/artifact.zip" | sha256sum -c -
+          mkdir "$d/assets"; unzip -q "$d/artifact.zip" -d "$d/assets"
+          cd "$d/assets"
+          sha256sum -c SHA256SUMS.txt
+          printf '%s  %s\n' 2afd5689b1be269531e6bf2450cf97f8ad7d75d24fd2c80297cced9f31b960ff "image-$VERSION-linux-amd64.tar.gz" | sha256sum -c -
+          grep -Fx sha256:6a20481ea453229920d9d73b5f143cf542a94a052341d3c4495fe67168e6c7e9 IMAGE_ID.txt
+          grep -Fx "backend=$SOURCE" SOURCES.txt
+          grep -Fx frontend=e57b4d246753480497d4cbe0583ec6d03d03cb21 SOURCES.txt
+          grep -Fx arch=linux/amd64 SOURCES.txt
+          test -z "$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$VERSION" --jq '.[].ref')"
+          gh release create "$VERSION" ./* --repo "$GITHUB_REPOSITORY" --target "$SOURCE" --title "Remnawave X RC5 strict route admission hotfix (gated, amd64)" --notes 'Exact tested artifact from CI run 52412321640; real PostgreSQL18 Prisma pool=3 proof 52412063059. Same transaction route admission and bounded FIFO gate. This is a prerelease for guarded production verification, not latest; existing main and installer pins unchanged.' --prerelease --latest=false
+          gh release view "$VERSION" --repo "$GITHUB_REPOSITORY" --json url,isPrerelease,tagName,assets
