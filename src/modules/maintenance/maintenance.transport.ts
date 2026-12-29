@@ -329,11 +329,18 @@ function validateTelegram(action: MaintenanceAction, p: JsonRecord): void {
     const exact = (keys:string[]) => Object.keys(p).length === keys.length && keys.every(k=>Object.hasOwn(p,k));
     const text = (value:unknown):value is string => typeof value === 'string' && Buffer.byteLength(value,'utf8') <= 255 && !/[\x00-\x1f\x7f]/.test(value);
     let valid = false;
-    if(action==='telegram.configure') valid=exact(['token','chatId','recipient','intervalHours','scheduleEnabled']) &&
-        (p.token === null || typeof p.token==='string' && /^[0-9]{5,16}:[A-Za-z0-9_-]{20,100}$(?![\s\S])/.test(p.token)) &&
-        typeof p.chatId==='string' && /^-?[1-9][0-9]{0,18}$(?![\s\S])/.test(p.chatId) &&
-        typeof p.recipient==='string' && /^age1[023456789acdefghjklmnpqrstuvwxyz]{58}$(?![\s\S])/.test(p.recipient) &&
-        [6,12,24,48,168].includes(p.intervalHours as number) && typeof p.scheduleEnabled==='boolean';
+    if(action==='telegram.configure') {
+        const keys=['token','chatId','recipient','intervalHours','scheduleEnabled'];
+        const legacy=exact(keys);
+        const modeFields=exact([...keys,'encryptionEnabled','plaintextAcknowledged']);
+        const encrypted=legacy || p.encryptionEnabled===true;
+        valid=(legacy || modeFields && typeof p.encryptionEnabled==='boolean' &&
+            typeof p.plaintextAcknowledged==='boolean' && p.plaintextAcknowledged===!encrypted) &&
+            (p.token === null || typeof p.token==='string' && /^[0-9]{5,16}:[A-Za-z0-9_-]{20,100}$(?![\s\S])/.test(p.token)) &&
+            typeof p.chatId==='string' && /^-?[1-9][0-9]{0,18}$(?![\s\S])/.test(p.chatId) &&
+            typeof p.recipient==='string' && (/^age1[023456789acdefghjklmnpqrstuvwxyz]{58}$(?![\s\S])/.test(p.recipient) || !encrypted && p.recipient==='') &&
+            [6,12,24,48,168].includes(p.intervalHours as number) && typeof p.scheduleEnabled==='boolean';
+    }
     else if(action==='telegram.proxy.save') valid=exact(['mode','host','port','username','password','nodeUuid']) &&
         ['direct','external','ssh'].includes(p.mode as string) && text(p.host) && text(p.username) && (p.password===null || text(p.password)) &&
         typeof p.port==='number' && Number.isInteger(p.port) && p.port>=1 && p.port<=65535 && text(p.nodeUuid) &&
