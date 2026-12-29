@@ -1,0 +1,32 @@
+name: Qualify narrow ordinary route lock on real PostgreSQL and Prisma pool of 3
+on:
+  push:
+    branches: [release/v62-route-lock-qualification]
+    paths: ['.github/workflows/test-route-lock-postgres.yml']
+permissions:
+  contents: read
+jobs:
+  qualify:
+    if: github.repository == 'samur005/backend-X' && github.ref == 'refs/heads/release/v62-route-lock-qualification'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - run: |
+          set -euo pipefail
+          git merge-base --is-ancestor 196926ffbc65566462ebc48af8d8702acd670ed4 HEAD
+          test "$(git diff --name-only 196926ffbc65566462ebc48af8d8702acd670ed4 HEAD | tr '\n' ' ')" = '.github/workflows/test-route-lock-postgres.yml contrib/verify-route-lock-postgres.cjs '
+          printf '%s  %s\n' d67a837de0cee6f16c623492e80faacb5a74bb3d66000dfbdb7ec4620a22d881 contrib/verify-route-lock-postgres.cjs | sha256sum -c -
+          trap 'docker rm -f rwx-route-lock-db >/dev/null 2>&1 || true; docker network rm rwx-route-lock-net >/dev/null 2>&1 || true' EXIT
+          docker network create rwx-route-lock-net
+          pgpass=$(openssl rand -hex 20)
+          docker run -d --name rwx-route-lock-db --network rwx-route-lock-net --network-alias postgres -e POSTGRES_USER=fixture_admin -e POSTGRES_PASSWORD="$pgpass" -e POSTGRES_DB=rwx_route_pool_test postgres:18.6
+          for i in {1..60}; do if docker exec rwx-route-lock-db pg_isready -U fixture_admin -d rwx_route_pool_test; then break; fi; sleep 2; done
+          docker exec rwx-route-lock-db pg_isready -U fixture_admin -d rwx_route_pool_test
+          url="postgresql://fixture_admin:$pgpass@postgres:5432/rwx_route_pool_test?connection_limit=3&pool_timeout=2"
+          docker run --rm --network rwx-route-lock-net --user "$(id -u):$(id -g)" -e HOME=/tmp -e DATABASE_URL="$url" -e DIRECT_URL="$url" -v "$GITHUB_WORKSPACE:/src" -w /src node:24.22-trixie-slim sh -ec 'npm ci --no-audit --no-fund; npm run migrate:generate; npm run migrate:deploy; ./node_modules/.bin/tsc --noEmit -p tsconfig.build.json; node contrib/verify-route-lock-postgres.cjs'
+          docker exec rwx-route-lock-db psql -U fixture_admin -d rwx_route_pool_test -Atc 'select count(*) from _prisma_migrations where finished_at is not null and rolled_back_at is null' | grep -Fx 171
+          echo V62_REAL_PRISMA_NARROW_LOCK_QUALIFIED
