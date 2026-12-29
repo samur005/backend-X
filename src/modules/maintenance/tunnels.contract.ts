@@ -5,7 +5,7 @@
 const MANAGEMENT = ['catalog','plan','apply','status','disable'] as const
 export const CASCADE_ACTIONS = ['tunnels.cascade.catalog','tunnels.cascade.plan','tunnels.cascade.apply','tunnels.cascade.status','tunnels.cascade.recover'] as const
 // Release-time code gate, not a caller or runtime environment flag.
-export const CASCADE_RELEASE_VERIFIED = false
+export const CASCADE_RELEASE_VERIFIED = true
 export const DIRECT_CASCADE_ACTIONS = ['tunnels.direct.catalog','tunnels.direct.plan','tunnels.direct.apply','tunnels.direct.status','tunnels.direct.recover'] as const
 export const DIRECT_CASCADE_RELEASE_VERIFIED = false
 export const TUNNEL_ACTIONS = [

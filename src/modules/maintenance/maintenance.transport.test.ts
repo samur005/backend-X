@@ -401,3 +401,28 @@ test('restore read-only status, exact ticket contract and release gate', () => {
     assert.throws(()=>validateMaintenanceRequest({action:'backup.restore.apply',payload:{backupId,sha256,restorePlanId},confirm:true}),/Restore write action is not released/);
     assert.throws(()=>validateMaintenanceRequest({action:'backup.restore.recover',payload:{restorePlanId},confirm:true}),/Restore write action is not released/);
 });
+
+test('qualified reverse cascade gate admits only explicit actions and validated payloads', () => {
+    const spec = {
+        entryUuid: '00000000-0000-0000-0000-000000000001',
+        exitUuid: '00000000-0000-0000-0000-000000000002',
+        sourceHostUuid: '00000000-0000-0000-0000-000000000007',
+        clientPort: 9443, bridgePort: 18001, tunnelPort: 20022, sshPort: 21001,
+        mode: 'reverse', remark: 'Fixture reverse transport',
+        squadUuids: ['00000000-0000-0000-0000-000000000008'],
+    };
+    assert.equal(validateMaintenanceRequest({ action: 'tunnels.cascade.catalog' }).confirm, false);
+    assert.equal(validateMaintenanceRequest({ action: 'tunnels.cascade.plan', payload: spec }).confirm, false);
+    assert.equal(validateMaintenanceRequest({ action: 'tunnels.cascade.status', payload: { operationId: 'a'.repeat(32) } }).confirm, false);
+    for (const [action, payload] of [
+        ['tunnels.cascade.apply', { planId: 'a'.repeat(32) }],
+        ['tunnels.cascade.recover', { operationId: 'b'.repeat(32) }],
+    ] as const) {
+        assert.throws(() => validateMaintenanceRequest({ action, payload }), MaintenanceInputError);
+        assert.equal(validateMaintenanceRequest({ action, payload, confirm: true }).confirm, true);
+    }
+    for (const action of ['tunnels.direct.catalog', 'tunnels.management.catalog', 'tunnels.cascade.shell']) {
+        assert.throws(() => validateMaintenanceRequest({ action, confirm: true }), MaintenanceInputError);
+    }
+    assert.throws(() => validateMaintenanceRequest({ action: 'tunnels.cascade.plan', payload: { ...spec, sshCommand: 'not permitted' } }), MaintenanceInputError);
+});
