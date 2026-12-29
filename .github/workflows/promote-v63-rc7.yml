@@ -1,0 +1,53 @@
+name: Promote deployed RC7 exact release to stable
+on:
+  push:
+    branches: [release/v63-rc7-qualified-stable-promotion]
+    paths: ['.github/workflows/promote-v63-rc7.yml']
+permissions:
+  contents: write
+  actions: read
+jobs:
+  promote:
+    if: github.repository == 'samur005/backend-X' && github.ref == 'refs/heads/release/v63-rc7-qualified-stable-promotion'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: 3.4.11-x.37-v63-rc7-qualified
+      SOURCE: 67b15696e1417480751fb9022c6a138e5fdb2c42
+    steps:
+      - name: Promote exact deployed archive without altering bytes or tags
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$SOURCE"
+          test "$(gh api "repos/samur005/frontend-X/git/ref/heads/main" --jq .object.sha)" = 7536d915c72923dd3ba5b9eb0be4bc5ee6353805
+          test "$(gh api "repos/samur005/remnawave-reverse-proxy-X/git/ref/heads/main" --jq .object.sha)" = dc064387406e7432a35b91175b5a5d4849a0dcde
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$VERSION" --jq .object.sha)" = "$SOURCE"
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$VERSION" > "$RUNNER_TEMP/before.json"
+          jq -e --arg version "$VERSION" --arg source "$SOURCE" '.tag_name==$version and .target_commitish==$source and .prerelease==true and .draft==false' "$RUNNER_TEMP/before.json"
+          release_id=$(jq -er '.id' "$RUNNER_TEMP/before.json")
+          cat > "$RUNNER_TEMP/exact-assets.json" <<'JSON'
+          [
+            {"id":962727815,"name":"image-3.4.11-x.37-v63-rc7-qualified-linux-amd64.tar.gz","size":179290625,"digest":"sha256:a154ee419b6661f19b05cd79e43f7910d19068f37ef4f4b3b2f68794a1699c2b"},
+            {"id":962727817,"name":"IMAGE_ID.txt","size":72,"digest":"sha256:95c13da0cd2bf29114cf90727bf78cd1c723367d314fe19bea758e642c23f715"},
+            {"id":962727819,"name":"remnawave-frontend.zip","size":13660819,"digest":"sha256:ed4f2ce7d971e11f497a62910a74ee4109cf16f699f9310bbd09070902bf3a06"},
+            {"id":962727821,"name":"SHA256SUMS.txt","size":371,"digest":"sha256:90173221fa796c4451f22039d1410a55aa21cf229166c3cf4aeb7cadd8af25d0"},
+            {"id":962727812,"name":"SOURCES.txt","size":116,"digest":"sha256:63d146be77be38d6154c0d77643a5d7b73c3ff4dc12b785d8540c9825dc9a059"}
+          ]
+          JSON
+          jq -S 'sort_by(.id)' "$RUNNER_TEMP/exact-assets.json" > "$RUNNER_TEMP/expected.json"
+          jq -S '[.assets[]|{id,name,size,digest}]|sort_by(.id)' "$RUNNER_TEMP/before.json" > "$RUNNER_TEMP/actual.json"
+          cmp "$RUNNER_TEMP/expected.json" "$RUNNER_TEMP/actual.json"
+          gh api "repos/$GITHUB_REPOSITORY/releases/latest" | jq -e '.id==501799991 and .tag_name=="3.4.11-x.37-v63-rc6-lock" and .prerelease==false'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/52446148695" | jq -e '.conclusion=="success" and .head_sha=="09640e324a933b800b38a3bf044c99085a9b3471"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/52447147977" | jq -e '.conclusion=="success" and .head_sha=="b84b300060aeb255d46994803145d5e42653aee8"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/52447304759" | jq -e '.conclusion=="success" and .head_sha=="68de698e024ea3106f7ea2896a0de0dd6b9962ed"'
+          notes='Exact deployed and verified RC7 artifact from CI run 52446148695 and independent audit 52447147977. Includes 79 frontend tests, 22 route and 22 maintenance contract tests, actual PostgreSQL 18 Prisma pool=3 proof, fresh install and upgrade from exact RC6. Stable Linux amd64 backend; installer 3.8.4-x.19 (exact fresh-install CI 52447461093) and 301 host tests. Qualified reverse SSH data cascade with enrolled/pinned SSH nodes and confirmation; HTTP-01 standalone/webroot certificate issue/renew with supported activation and rollback; NetBird package installation on amd64 and arm64 locally and over pinned SSH. Direct cascade, management reserve Reverse SSH, NetBird JOIN, DNS-01 and wildcard, unsupported certificate file-bound restarts, actual database/cache restore writes remain gated pending qualification. Existing working routes are not changed automatically. Actual artifact bytes, checksums and tags unchanged.'
+          gh api --method PATCH "repos/$GITHUB_REPOSITORY/releases/$release_id" -F prerelease=false -f make_latest=true -f name='Remnawave X RC7 (amd64)' -f body="$notes" | jq -e --arg v "$VERSION" --argjson id "$release_id" '.tag_name==$v and .id==$id and .prerelease==false and .draft==false'
+          gh api "repos/$GITHUB_REPOSITORY/releases/latest" > "$RUNNER_TEMP/after.json"
+          jq -e --arg v "$VERSION" --argjson id "$release_id" '.tag_name==$v and .id==$id and .prerelease==false and .draft==false' "$RUNNER_TEMP/after.json"
+          jq -S '[.assets[]|{id,name,size,digest}]|sort_by(.id)' "$RUNNER_TEMP/after.json" > "$RUNNER_TEMP/actual.json"
+          cmp "$RUNNER_TEMP/expected.json" "$RUNNER_TEMP/actual.json"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$VERSION" --jq .object.sha)" = "$SOURCE"
+          jq '{id,tag_name,prerelease,draft,html_url,assets:[.assets[]|{id,name,size,digest}]}' "$RUNNER_TEMP/after.json"
+          echo EXACT_RC7_STABLE_PROMOTION_VERIFIED
