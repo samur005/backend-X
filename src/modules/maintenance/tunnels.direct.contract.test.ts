@@ -16,6 +16,18 @@ test('direct apply/recover need explicit confirmation, no caller targets',()=>{
     assert.equal(validTunnelRequest('tunnels.direct.status',{operationId:id},false),true);
     assert.equal(validTunnelRequest('tunnels.direct.catalog',{},false),true);
 });
-test('direct actions remain fail closed until release qualification',()=>{
-    if (!DIRECT_CASCADE_RELEASE_VERIFIED) for(const action of DIRECT_CASCADE_ACTIONS) assert.throws(()=>validateMaintenanceRequest({action,payload:{},confirm:true}));
+test('qualified direct actions admit only validated plans and explicit mutations',()=>{
+    assert.equal(DIRECT_CASCADE_RELEASE_VERIFIED,true);
+    assert.deepEqual([...DIRECT_CASCADE_ACTIONS],['tunnels.direct.catalog','tunnels.direct.plan','tunnels.direct.apply','tunnels.direct.status','tunnels.direct.recover']);
+    assert.equal(validateMaintenanceRequest({action:'tunnels.direct.catalog'}).confirm,false);
+    assert.equal(validateMaintenanceRequest({action:'tunnels.direct.plan',payload:spec}).confirm,false);
+    assert.equal(validateMaintenanceRequest({action:'tunnels.direct.status',payload:{operationId:'a'.repeat(32)}}).confirm,false);
+    for (const [action,payload] of [['tunnels.direct.apply',{planId:'a'.repeat(32)}],['tunnels.direct.recover',{operationId:'b'.repeat(32)}]] as const) {
+        assert.throws(()=>validateMaintenanceRequest({action,payload}));
+        assert.equal(validateMaintenanceRequest({action,payload,confirm:true}).confirm,true);
+        assert.throws(()=>validateMaintenanceRequest({action,payload:{...payload,sshTarget:'bad'},confirm:true}));
+    }
+    for(const action of ['tunnels.direct.shell','tunnels.management.catalog']) assert.throws(()=>validateMaintenanceRequest({action,payload:{},confirm:true}));
+    assert.throws(()=>validateMaintenanceRequest({action:'tunnels.direct.plan',payload:{...spec,mode:'reverse'}}));
+    assert.throws(()=>validateMaintenanceRequest({action:'tunnels.direct.plan',payload:{...spec,sshCommand:'bad'}}));
 });

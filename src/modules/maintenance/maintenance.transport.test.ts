@@ -421,7 +421,7 @@ test('qualified reverse cascade gate admits only explicit actions and validated 
         assert.throws(() => validateMaintenanceRequest({ action, payload }), MaintenanceInputError);
         assert.equal(validateMaintenanceRequest({ action, payload, confirm: true }).confirm, true);
     }
-    for (const action of ['tunnels.direct.catalog', 'tunnels.management.catalog', 'tunnels.cascade.shell']) {
+    for (const action of ['tunnels.direct.shell', 'tunnels.management.catalog', 'tunnels.cascade.shell']) {
         assert.throws(() => validateMaintenanceRequest({ action, confirm: true }), MaintenanceInputError);
     }
     assert.throws(() => validateMaintenanceRequest({ action: 'tunnels.cascade.plan', payload: { ...spec, sshCommand: 'not permitted' } }), MaintenanceInputError);

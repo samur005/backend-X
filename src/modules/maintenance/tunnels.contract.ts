@@ -7,7 +7,7 @@ export const CASCADE_ACTIONS = ['tunnels.cascade.catalog','tunnels.cascade.plan'
 // Release-time code gate, not a caller or runtime environment flag.
 export const CASCADE_RELEASE_VERIFIED = true
 export const DIRECT_CASCADE_ACTIONS = ['tunnels.direct.catalog','tunnels.direct.plan','tunnels.direct.apply','tunnels.direct.status','tunnels.direct.recover'] as const
-export const DIRECT_CASCADE_RELEASE_VERIFIED = false
+export const DIRECT_CASCADE_RELEASE_VERIFIED = true
 export const TUNNEL_ACTIONS = [
     ...MANAGEMENT.map(name => 'tunnels.management.'+name),
     ...CASCADE_ACTIONS,
