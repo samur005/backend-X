@@ -3,7 +3,7 @@ import type { Prisma } from '@prisma/client';
 import { PlainRecoveryLedger } from '../management/plain-recovery-ledger';
 import { PrismaService } from '../database/prisma.service';
 import { NodeRow, RouteStore, Snapshot, PlainInitialRoute, LockedAdmission } from './managed-route-core';
-import { ManagedRouteError,isUuid,isPin,safeGeneration } from './managed-route-core';
+import { ManagedRouteError,isUuid,isPin,safeGeneration,mode } from './managed-route-core';
 
 type Reader = Pick<Prisma.TransactionClient,'$queryRaw'>;
 @Injectable()
@@ -44,6 +44,65 @@ export class ManagedRouteRepository implements RouteStore {
             // consume one pool connection and share the same commit outcome.
             return run(row,kind=>ledger.admit(nodeUuid,kind));
         },{maxWait:5000,timeout:maxMs+10000,isolationLevel:'ReadCommitted'});
+    }
+    /** Exact deployed migration body. In the narrow path, this guard is
+     * checked inside the same transaction, after table lock, on every call.
+     * A missing/disabled/replaced trigger or missing revision cannot
+     * silently fall back to an unserialized network request. */
+    private async assertDirectLifecycleGuard(tx:Prisma.TransactionClient):Promise<void>{
+        // ROW EXCLUSIVE conflicts with ALTER TABLE ... DISABLE TRIGGER's
+        // SHARE ROW EXCLUSIVE while remaining compatible with ordinary
+        // INSERT/UPDATE/DELETE and other route transactions.
+        await tx.$executeRaw`LOCK TABLE public.nodes IN ROW EXCLUSIVE MODE`;
+        const checked=await tx.$queryRaw<{ready:boolean}[]>`
+            SELECT coalesce((
+                SELECT t.tgenabled IN ('O','A')
+                    AND t.tgtype=21 AND t.tgqual IS NULL AND NOT t.tgisinternal
+                    AND pg_catalog.current_setting('session_replication_role')='origin'
+                    AND p.prorettype='trigger'::regtype AND NOT p.prosecdef
+                    AND p.proconfig @> ARRAY['search_path=pg_catalog']::text[]
+                    AND pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(p.prosrc,'UTF8')),'hex')='9504bbefd6b083369f2ea60060ed52064c0ea7da875b17ba4bc699937b01f8c8'
+                    AND (SELECT pg_catalog.array_agg(a.attname::text ORDER BY a.attname::text)
+                        FROM pg_catalog.pg_attribute a WHERE a.attrelid=t.tgrelid
+                        AND a.attnum=ANY(t.tgattr::smallint[]))=ARRAY['address','is_disabled','port','proxy_url']::text[]
+                FROM pg_catalog.pg_trigger t
+                JOIN pg_catalog.pg_proc p ON p.oid=t.tgfoid
+                WHERE t.tgrelid=pg_catalog.to_regclass('public.nodes')
+                    AND t.tgname='rwx_management_lifecycle_change'
+                    AND p.oid=pg_catalog.to_regprocedure('public.rwx_management_lifecycle_changed()')
+            ),false) AS ready
+        `;
+        if(checked.length!==1||checked[0].ready!==true)throw new ManagedRouteError();
+    }
+    private directUnmanaged(row:NodeRow|null):row is NodeRow {
+        return row!==null&&!row.disabled&&row.proxy===null&&row.isolatedScope==null
+            &&row.legacyTransition==null&&mode(row)==='unmanaged';
+    }
+    /** The production ordinary direct/unmanaged path no longer holds a
+     * broad FOR SHARE lock on nodes during network I/O. KEY SHARE prevents
+     * deletion/key changes, and lifecycle FOR SHARE pins all non-key route
+     * changes (address/port/proxy/disabled trigger changes this revision).
+     * Trusted enrollment/reservation/rotation writers take nodes FOR UPDATE.
+     * Existing managed/manual/private paths keep the original broad lock.
+     * Never upgrade broad lock while holding lifecycle: exit and re-read. */
+    async withOrdinaryLocked<T>(nodeUuid:string,maxMs:number,run:(row:NodeRow|null,admit?:LockedAdmission)=>Promise<T>):Promise<T>{
+        if(!isUuid(nodeUuid)||!Number.isInteger(maxMs)||maxMs<1||maxMs>120000)throw new ManagedRouteError();
+        const result=await this.db.$transaction(async tx=>{
+            // READ COMMITTED; no network dispatch before both locks and
+            // fresh route+admission. Initial read is classification ONLY.
+            const locked=await tx.$queryRaw<Array<{uuid:string}>>`SELECT uuid FROM public.nodes WHERE uuid=${nodeUuid}::uuid FOR KEY SHARE`;
+            if(locked.length!==1)return {kind:'result' as const,value:await run(null)};
+            if(!this.directUnmanaged(await this.readWith(tx,nodeUuid)))return {kind:'broad' as const};
+            await this.assertDirectLifecycleGuard(tx);
+            const rev=await tx.$queryRaw<Array<{revision:bigint}>>`SELECT revision FROM public.rwx_management_lifecycle_revision WHERE node_uuid=${nodeUuid}::uuid FOR SHARE`;
+            if(rev.length!==1||typeof rev[0].revision!=='bigint'||rev[0].revision<1n)throw new ManagedRouteError();
+            const row=await this.readWith(tx,nodeUuid);
+            if(!this.directUnmanaged(row))return {kind:'broad' as const};
+            const ledger=new PlainRecoveryLedger(tx);
+            return {kind:'result' as const,value:await run(row,kind=>ledger.admit(nodeUuid,kind))};
+        },{maxWait:5000,timeout:maxMs+10000,isolationLevel:'ReadCommitted'});
+        if(result.kind==='broad')return this.withLocked(nodeUuid,maxMs,run);
+        return result.value;
     }
     async withPlainInitialLocked<T>(p:PlainInitialRoute,maxMs:number,run:(ready:boolean)=>Promise<T>):Promise<T>{
         if(!isUuid(p.scope.nodeUuid)||!safeGeneration(p.expectedRevision)||p.expectedRevision==='0'||!Number.isInteger(maxMs)||maxMs<1||maxMs>120000)throw new ManagedRouteError();

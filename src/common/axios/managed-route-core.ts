@@ -117,6 +117,9 @@ export type LockedAdmission=(kind:RouteAdmissionKind)=>Promise<RouteAdmission>;
 export interface RouteStore {
     read(nodeUuid: string): Promise<NodeRow|null>;
     withLocked<T>(nodeUuid: string, maxMs: number, run:(row:NodeRow|null,admit?:LockedAdmission)=>Promise<T>):Promise<T>;
+    /** Ordinary direct-unmanaged path may use a narrower serialization
+     * boundary; managed/private paths keep the original lock. */
+    withOrdinaryLocked?<T>(nodeUuid:string,maxMs:number,run:(row:NodeRow|null,admit?:LockedAdmission)=>Promise<T>):Promise<T>;
     withPlainInitialLocked?<T>(plan:PlainInitialRoute,maxMs:number,run:(ready:boolean)=>Promise<T>):Promise<T>;
     withPlainClaimLocked?<T>(nodeUuid:string,maxMs:number,run:(row:NodeRow|null)=>Promise<T>):Promise<T>;
     cas(expected: Snapshot, oldMarker:string|null, nextMarker:string|null):Promise<bigint|null>;
@@ -234,10 +237,10 @@ export class ManagedRouteManager {
         run:(request:RoutedRequest)=>Promise<T>,denied:(admission:'queued'|'blocked')=>T):Promise<T>{
         requireId(nodeUuid);
         if(!Number.isInteger(maxMs)||maxMs<1||maxMs>120000||
-           !['read','desire','unsupported','off'].includes(kind))throw new ManagedRouteError();
+           !['read','desire','unsupported','off'].includes(kind)||!this.store.withOrdinaryLocked)throw new ManagedRouteError();
         // Acquire before beginning the DB transaction. A queued call owns
         // neither a Prisma connection nor a stale route snapshot.
-        return this.ordinaryDispatch.run(()=>this.store.withLocked(nodeUuid,maxMs,async(row,admit)=>{
+        return this.ordinaryDispatch.run(()=>this.store.withOrdinaryLocked!(nodeUuid,maxMs,async(row,admit)=>{
             if(!row||row.nodeUuid!==nodeUuid||typeof admit!=='function')throw new ManagedRouteError();
             const route=await this.#resolve(row);
             const admission=await admit(kind);
