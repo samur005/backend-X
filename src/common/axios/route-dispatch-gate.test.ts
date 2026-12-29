@@ -39,6 +39,7 @@ class DB implements RouteStore{
         this.acquired++;this.active++;this.peak=Math.max(this.peak,this.active);
         try{return await run(this.current,async()=> 'passthrough');}finally{this.active--;}
     }
+    async withOrdinaryLocked<T>(id:string,timeout:number,run:(row:NodeRow|null,admit?:LockedAdmission)=>Promise<T>){return this.withLocked(id,timeout,run);}
     async cas(_s:Snapshot,_o:string|null,_n:string|null){return null;}
 }
 test('7 health calls with 2 slow endpoints wait outside tx, fresh route resolution and spare third pool slot',async()=>{

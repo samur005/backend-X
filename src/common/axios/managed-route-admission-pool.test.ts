@@ -38,6 +38,7 @@ class DB implements RouteStore{
         const admit:LockedAdmission=async()=>{assert.equal(locked,true);this.admissions++;return this.outcome;};
         try{return await run(this.row,this.provide?admit:undefined);}finally{locked=false;release();}
     }
+    async withOrdinaryLocked<T>(id:string,timeout:number,run:(row:NodeRow|null,admit?:LockedAdmission)=>Promise<T>){return this.withLocked(id,timeout,run);}
     async cas(_s:Snapshot,_o:string|null,_n:string|null){return null;}
 }
 const setup=(pool=new Pool(2))=>{
