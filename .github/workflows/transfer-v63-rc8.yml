@@ -1,0 +1,43 @@
+name: Transfer independently audited RC8 exact artifact only
+on:
+  push:
+    branches: [release/v63-rc8-direct-transfer]
+    paths: ['.github/workflows/transfer-v63-rc8.yml']
+permissions:
+  actions: read
+  contents: write
+jobs:
+  publish:
+    if: github.repository == 'samur005/backend-X' && github.ref == 'refs/heads/release/v63-rc8-direct-transfer'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: 3.4.11-x.37-v63-rc8-direct
+      SOURCE: c65ae9af5bc76ab9382717ae1137ee117ee397e6
+    steps:
+      - name: Transfer exact immutable artifact to non-latest prerelease
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/52450168203" | jq -e '.conclusion=="success" and .head_sha=="438670f97032c9a0b6a3ba4b48cb8408e4606c64"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18115955281" | jq -e '.expired==false and .digest=="sha256:140f4db842c00aa555512b9df09e0d529b748047a0bc8c83bdcfa5002ab7100d" and .workflow_run.id==52450168203'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/52450970348" | jq -e '.conclusion=="success" and .head_sha=="e34ce8b35127b2ef1dea13647cf32a1f214473c0"'
+          d="$RUNNER_TEMP/exact"; mkdir -p "$d"
+          curl -fLsS --retry 2 --connect-timeout 15 --max-time 180 -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/18115955281/zip" -o "$d/artifact.zip"
+          printf '%s  %s\n' 140f4db842c00aa555512b9df09e0d529b748047a0bc8c83bdcfa5002ab7100d "$d/artifact.zip" | sha256sum -c -
+          mkdir "$d/assets"; unzip -q "$d/artifact.zip" -d "$d/assets"
+          cd "$d/assets"
+          sha256sum -c SHA256SUMS.txt
+          test "$(stat -c '%s' "image-$VERSION-linux-amd64.tar.gz")" = 179285777
+          printf '%s  %s\n' ff4713826cc44cb5013616127d90f5fc0692c1cc436bfc47503aa622e502b809 "image-$VERSION-linux-amd64.tar.gz" | sha256sum -c -
+          grep -Fx sha256:d4732208eccc92e1ba008f1aa9865f6a5167cd76209b14deb9abb797eb443c67 IMAGE_ID.txt
+          grep -Fx "backend=$SOURCE" SOURCES.txt
+          grep -Fx frontend=7536d915c72923dd3ba5b9eb0be4bc5ee6353805 SOURCES.txt
+          grep -Fx arch=linux/amd64 SOURCES.txt
+          test -z "$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$VERSION" --jq '.[].ref')"
+          gh release create "$VERSION" ./* --repo "$GITHUB_REPOSITORY" --target "$SOURCE" --title "Remnawave X RC8 direct cascade candidate (amd64)" --notes 'Exact combined RC8 artifact from CI run 52450168203 and independent audit 52450970348. Includes real PostgreSQL18 Prisma pool=3 proof and upgrade from exact RC7; adds qualified direct VLESS REALITY cascade with ordinary member subscription tests; existing qualified scopes unchanged, reserve management, NetBird JOIN, DNS/wildcard and restore remain closed. This prerelease is for guarded transfer and verification, not latest; stable main and installer pins unchanged.' --prerelease --latest=false
+          gh release view "$VERSION" --repo "$GITHUB_REPOSITORY" --json url,isPrerelease,tagName,assets
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$VERSION" | jq -e --arg v "$VERSION" '.tag_name==$v and .prerelease==true and .draft==false and (.assets|length)==5 and any(.assets[]; .name==("image-"+$v+"-linux-amd64.tar.gz") and .size==179285777 and .digest=="sha256:ff4713826cc44cb5013616127d90f5fc0692c1cc436bfc47503aa622e502b809")'
+          gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$VERSION" | jq -e --arg s "$SOURCE" '.object.type=="commit" and .object.sha==$s'
+          gh api "repos/$GITHUB_REPOSITORY/releases/latest" | jq -e '.tag_name=="3.4.11-x.37-v63-rc7-qualified"'
+          echo EXACT_RC8_PRERELEASE_TRANSFER_VERIFIED
