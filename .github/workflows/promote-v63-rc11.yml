@@ -1,0 +1,47 @@
+name: Promote qualified RC11 panel IP wizard release
+on:
+  push:
+    branches: [release/v63-rc11-panel-ip-promote]
+    paths: ['.github/workflows/promote-v63-rc11.yml']
+permissions:
+  contents: write
+  actions: read
+jobs:
+  promote:
+    if: github.repository == 'samur005/backend-X' && github.ref == 'refs/heads/release/v63-rc11-panel-ip-promote'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: 3.4.11-x.37-v63-rc11-panel-ip
+      SOURCE: 5cadd992a4c5804e81fbf038ea03706fcfa0e05c
+    steps:
+      - name: Promote exact qualified archive without altering bytes or tags
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/52683623386" | jq -e '.conclusion=="success" and .head_sha=="cb898d11865a965df87ce6eb6b88583af077efb4"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/52681964653" | jq -e '.conclusion=="success" and .head_sha=="9b1093020529c54c17a9f1590b49f32ecf26b12e"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/52683032196" | jq -e '.conclusion=="success" and .head_sha=="3a10d4d3746405fe07cda6a8fb18015dae472c26"'
+          gh api "repos/samur005/remnawave-reverse-proxy-X/actions/runs/52683768616" | jq -e '.conclusion=="success" and .head_sha=="b60415ef38c0281af9fcd3a68b98299f083b929d"'
+          gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" | jq -e --arg s "$SOURCE" '.object.sha==$s'
+          gh api "repos/samur005/frontend-X/git/ref/heads/main" | jq -e '.object.sha=="caef8cb44cae706eb0503d16ea734a467f4e8318"'
+          gh api "repos/samur005/remnawave-reverse-proxy-X/git/ref/heads/main" | jq -e '.object.sha=="7229d3f814eae3932714029678babc0994cc5420"'
+          gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$VERSION" | jq -e --arg s "$SOURCE" '.object.type=="commit" and .object.sha==$s'
+          gh api "repos/$GITHUB_REPOSITORY/releases/latest" | jq -e '.id==503367635 and .tag_name=="3.4.11-x.37-v63-rc10-backup-ui" and .prerelease==false and .draft==false'
+          d="$RUNNER_TEMP/receipt"; mkdir -p "$d"
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$VERSION" > "$d/before.json"
+          jq -e --arg v "$VERSION" '.id==503450738 and .tag_name==$v and .prerelease==true and .draft==false and (.assets|length)==5 and any(.assets[]; .id==969530924 and .name==("image-"+$v+"-linux-amd64.tar.gz") and .size==179299867 and .digest=="sha256:cb98964f8a01cd11cd40c4059d6e52e3e743fbf7235db883deabd06c205ab766")' "$d/before.json"
+          jq -S '[.assets[]|{id,name,size,digest}]|sort_by(.name)' "$d/before.json" > "$d/assets-before.json"
+          printf '%s\n' '[{"id":969530905,"name":"IMAGE_ID.txt","size":72,"digest":"sha256:f3ce208690eb78c17e5e84f6d29d9b32eee7230d2bd2b30c74085d45e6f33d1f"},{"id":969530911,"name":"SHA256SUMS.txt","size":371,"digest":"sha256:3c5d8be0dc166a9117b59b86a738451a32a1c68d3fe4724ddd6b5ebf4dbc3cdd"},{"id":969530922,"name":"SOURCES.txt","size":116,"digest":"sha256:3dd8f0d53e68549705feb8117f99c67bbf0e5149c1be8743c13d5dd2a3cd2f41"},{"id":969530924,"name":"image-3.4.11-x.37-v63-rc11-panel-ip-linux-amd64.tar.gz","size":179299867,"digest":"sha256:cb98964f8a01cd11cd40c4059d6e52e3e743fbf7235db883deabd06c205ab766"},{"id":969530915,"name":"remnawave-frontend.zip","size":13665906,"digest":"sha256:8db7d99a9d111da1a854da280ff766e2d85348227bed594d91c190cbe3ee793a"}]' | jq -S 'sort_by(.name)' > "$d/assets-expected.json"
+          cmp "$d/assets-expected.json" "$d/assets-before.json"
+          gh release edit "$VERSION" --repo "$GITHUB_REPOSITORY" --prerelease=false --latest --title "Remnawave X RC11 — Panel IP migration planner (amd64)" --notes 'Qualified exact RC11 image from CI 52681964653, audit 52683032196 and immutable transfer 52683623386; installer x.23 qualified in 52683768616. Adds read-only administrative panel IPv4 migration planner for registered nodes with verification and rollback checklist. No automatic firewall, SSH or route changes. Backend unchanged; 171-migration clean install, RC10 upgrade, 86 frontend and 44 backend regression tests passed. Host maintenance includes gated NetBird sources only; JOIN remains disabled. No automatic NetBird enrollment or network changes. RC10 remains available for rollback.'
+          gh api "repos/$GITHUB_REPOSITORY/releases/latest" > "$d/after.json"
+          jq -e --arg v "$VERSION" '.id==503450738 and .tag_name==$v and .prerelease==false and .draft==false' "$d/after.json"
+          test "$(jq -r '.id' "$d/before.json")" = "$(jq -r '.id' "$d/after.json")"
+          jq -S '[.assets[]|{id,name,size,digest}]|sort_by(.name)' "$d/after.json" > "$d/assets-after.json"
+          cmp "$d/assets-before.json" "$d/assets-after.json"
+          gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$VERSION" | jq -e --arg s "$SOURCE" '.object.sha==$s'
+          jq '{id,tag_name,prerelease,draft,html_url}' "$d/after.json"
+          cat "$d/assets-after.json"
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/3.4.11-x.37-v63-rc10-backup-ui" | jq -e '.id==503367635 and .prerelease==false and .draft==false and any(.assets[]; .id==969108554 and .size==179282945 and .digest=="sha256:3802b995f6580ae4176bbf40a95730faa63ef636d1a86a3aac604a9f55466858")'
+          echo EXACT_QUALIFIED_RC11_STABLE_PROMOTED
