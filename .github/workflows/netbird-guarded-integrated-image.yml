@@ -1,0 +1,81 @@
+name: NetBird guarded integrated image candidate
+on:
+  push:
+    branches: ['candidate/netbird-install-only-image-20261230']
+permissions:
+  contents: read
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: db2a41fbdb263c106f3430680229525185a1dcdc
+          path: backend
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: samur005/frontend-X
+          ref: 9fad1f84d980db0c34419dea3fa10a39d2c292f2
+          path: frontend
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24.22.3'
+      - name: Build exact guarded frontend
+        working-directory: frontend
+        run: |
+          set -eux
+          test "$(git rev-parse HEAD)" = 9fad1f84d980db0c34419dea3fa10a39d2c292f2
+          npm ci --no-audit --no-fund
+          node --experimental-transform-types --test tests/netbird-setup.test.mjs
+          npm run start:build
+          test -s dist/index.html
+          zip -qr ../backend/candidate-frontend.zip dist
+      - name: Build integrated candidate with local frontend
+        working-directory: backend
+        run: |
+          set -eux
+          test "$(git rev-parse HEAD)" = db2a41fbdb263c106f3430680229525185a1dcdc
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("Dockerfile")
+          s = p.read_text()
+          anchor = "RUN apk add --no-cache curl unzip ca-certificates"
+          fetch = "    && curl -L ${FRONTEND_URL} -o frontend.zip \\\n"
+          assert s.count(anchor) == 1 and s.count(fetch) == 1
+          s = s.replace(anchor, "COPY candidate-frontend.zip frontend.zip\n\n" + anchor).replace(fetch, "")
+          Path("Dockerfile.candidate").write_text(s)
+          PY
+          docker build --file Dockerfile.candidate --tag rwx-netbird-install-only:lab-candidate \
+            --build-arg BRANCH=candidate \
+            --build-arg __RW_METADATA_GIT_BACKEND_COMMIT=db2a41fbdb263c106f3430680229525185a1dcdc \
+            --build-arg __RW_METADATA_GIT_FRONTEND_COMMIT=9fad1f84d980db0c34419dea3fa10a39d2c292f2 \
+            --build-arg __RW_METADATA_GIT_BRANCH=candidate \
+            --build-arg __RW_METADATA_BUILD_TIME="$(date -u +%FT%TZ)" .
+      - name: Verify packaged guarded UI and backend without networking
+        run: |
+          set -eux
+          docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --pids-limit 64 --memory 128m --user 65534:65534 --entrypoint /bin/sh rwx-netbird-install-only:lab-candidate -ec '
+            test -s /opt/app/frontend/index.html
+            test -s /opt/app/openapi.json
+            grep -RFq --include="*.js" "Automatic joining is not release-qualified" /opt/app/frontend/assets
+            grep -RFq --include="*.js" "NetBird automatic join is not release-qualified" /opt/app/dist
+            node --version
+            echo GUARDED_INTEGRATED_IMAGE_CONTENT_PASS
+          '
+      - name: Save lab image and integrity manifest
+        run: |
+          set -eux
+          mkdir -p output
+          docker image inspect --format '{{.Id}}' rwx-netbird-install-only:lab-candidate > output/image-id.txt
+          docker save rwx-netbird-install-only:lab-candidate | gzip -1 > output/rwx-netbird-install-only-lab-amd64.tar.gz
+          (cd output && sha256sum rwx-netbird-install-only-lab-amd64.tar.gz > SHA256SUMS && gzip -t rwx-netbird-install-only-lab-amd64.tar.gz)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: rwx-netbird-install-only-lab-amd64
+          path: output/
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
