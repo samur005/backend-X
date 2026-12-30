@@ -1,0 +1,35 @@
+name: NetBird guarded lab image transfer
+on:
+  push:
+    branches: ['candidate/netbird-install-only-image-20261230']
+    paths: ['.github/workflows/netbird-guarded-lab-asset.yml']
+permissions:
+  contents: write
+  actions: read
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: samur005/backend-X
+    steps:
+      - name: Download exact prior CI output
+        run: |
+          set -eux
+          mkdir stage
+          gh run download 52799371947 -n rwx-netbird-install-only-lab-amd64 -D stage
+          cd stage
+          test "$(cat image-id.txt)" = sha256:3751e2a9b44cabf3fcb5bf55db94c7a704809717b19b3a30913e14e67db94578
+          printf '%s\n' 'b62d7ca5aae022eb37bc08ff0497a9054c9e297db1cea738cafd3865c4e3479a  rwx-netbird-install-only-lab-amd64.tar.gz' | sha256sum -c -
+          sha256sum -c SHA256SUMS
+          gzip -t rwx-netbird-install-only-lab-amd64.tar.gz
+      - name: Publish test-only asset, never latest
+        run: |
+          set -eux
+          gh release create rwx-netbird-install-only-lab-20261230 \
+            --target 3e38784f3cefd58a17168c6d3b9a70fd261dcb86 \
+            --prerelease --latest=false \
+            --title 'NetBird install-only integrated lab image' \
+            --notes 'CI-verified isolated laboratory image. Automatic join and live route migration remain disabled. Not a production update or installer target.' \
+            stage/rwx-netbird-install-only-lab-amd64.tar.gz stage/SHA256SUMS stage/image-id.txt
