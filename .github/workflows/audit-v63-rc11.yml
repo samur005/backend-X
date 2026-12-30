@@ -1,0 +1,59 @@
+name: Audit exact RC11 panel IP candidate artifact (no publication)
+on:
+  push:
+    branches: [release/v63-rc11-panel-ip-audit]
+    paths: ['.github/workflows/audit-v63-rc11.yml']
+permissions:
+  actions: read
+  contents: read
+jobs:
+  audit:
+    if: github.repository == 'samur005/backend-X' && github.ref == 'refs/heads/release/v63-rc11-panel-ip-audit'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: 3.4.11-x.37-v63-rc11-panel-ip
+      SOURCE: 5cadd992a4c5804e81fbf038ea03706fcfa0e05c
+      FRONTEND: caef8cb44cae706eb0503d16ea734a467f4e8318
+    steps:
+      - name: Validate exact CI artifact digest, checksums and image provenance
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/52681964653" | jq -e '.conclusion=="success" and .head_sha=="9b1093020529c54c17a9f1590b49f32ecf26b12e" and .head_branch=="release/v63-candidate-rc11-panel-ip"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18212431907" | jq -e '.expired==false and .name=="rc11-panel-ip-linux-amd64" and .workflow_run.head_sha=="9b1093020529c54c17a9f1590b49f32ecf26b12e" and .digest=="sha256:009d05faaa50367b425dea05340ddb1fcfc3b05a88297695103996d39788ba89" and .workflow_run.id==52681964653 and .size_in_bytes==192967040'
+          d="$RUNNER_TEMP/exact"; mkdir -p "$d"
+          curl -fLsS --retry 2 --connect-timeout 15 --max-time 180 -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/18212431907/zip" -o "$d/artifact.zip"
+          printf '%s  %s\n' 009d05faaa50367b425dea05340ddb1fcfc3b05a88297695103996d39788ba89 "$d/artifact.zip" | sha256sum -c -
+          printf '%s\n' IMAGE_ID.txt SHA256SUMS.txt SOURCES.txt "image-$VERSION-linux-amd64.tar.gz" remnawave-frontend.zip | LC_ALL=C sort | diff -u - <(unzip -Z1 "$d/artifact.zip" | LC_ALL=C sort)
+          mkdir "$d/assets"; unzip -q "$d/artifact.zip" -d "$d/assets"
+          cd "$d/assets"
+          test "$(wc -l < SHA256SUMS.txt)" = 4
+          sha256sum -c SHA256SUMS.txt
+          unzip -tq remnawave-frontend.zip
+          unzip -p remnawave-frontend.zip dist/index.html > "$d/frontend-index.html"
+          test -s "$d/frontend-index.html"
+          grep -q '<html' "$d/frontend-index.html"
+          cat SHA256SUMS.txt IMAGE_ID.txt SOURCES.txt
+          img="image-$VERSION-linux-amd64.tar.gz"
+          stat -c '%s %n' "$img"
+          gzip -t "$img"
+          grep -Fx "backend=$SOURCE" SOURCES.txt
+          grep -Fx "frontend=$FRONTEND" SOURCES.txt
+          grep -Fx arch=linux/amd64 SOURCES.txt
+          # Derive classic image ID from exact config bytes inside docker-save archive.
+          tar -xOf "$img" manifest.json > "$d/manifest.json"
+          jq -e --arg ref "ghcr.io/samur005/backend-x:$VERSION" 'length==1 and .[0].RepoTags==[$ref]' "$d/manifest.json"
+          config=$(jq -er 'if length==1 then .[0].Config else error("multiple image entries") end' "$d/manifest.json")
+          tar -xOf "$img" "$config" > "$d/config.json"
+          classic="sha256:$(sha256sum "$d/config.json" | cut -d' ' -f1)"
+          echo "classic=$classic"
+          jq -e --arg b "$SOURCE" --arg f "$FRONTEND" --arg v "$VERSION" '.os=="linux" and .architecture=="amd64" and .config.Labels["org.opencontainers.image.revision"]==$b and .config.Labels["io.remnawave.frontend.revision"]==$f and .config.Labels["org.opencontainers.image.version"]==$v' "$d/config.json"
+          docker load -i "$img"
+          ref="ghcr.io/samur005/backend-x:$VERSION"
+          id=$(docker image inspect "$ref" --format '{{.Id}}')
+          test "$id" = "$(cat IMAGE_ID.txt)"
+          docker image inspect "$ref" --format '{{json .Config.Labels}}' | jq -e --arg b "$SOURCE" --arg f "$FRONTEND" --arg v "$VERSION" '.["org.opencontainers.image.revision"]==$b and .["io.remnawave.frontend.revision"]==$f and .["org.opencontainers.image.version"]==$v'
+          docker image inspect "$ref" --format '{{.Os}}/{{.Architecture}}' | grep -Fx linux/amd64
+          test -z "$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$VERSION" --jq '.[].ref')"
+          echo EXACT_RC11_ARTIFACT_AUDITED_NO_PUBLICATION
