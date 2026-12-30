@@ -1,0 +1,65 @@
+name: Transfer audited RC10 backup UI without latest promotion
+on:
+  push:
+    branches: [release/v63-rc10-backup-ui-transfer]
+    paths: ['.github/workflows/transfer-v63-rc10.yml']
+permissions:
+  actions: read
+  contents: write
+jobs:
+  publish:
+    if: github.repository == 'samur005/backend-X' && github.ref == 'refs/heads/release/v63-rc10-backup-ui-transfer'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: 3.4.11-x.37-v63-rc10-backup-ui
+      SOURCE: 5cadd992a4c5804e81fbf038ea03706fcfa0e05c
+    steps:
+      - name: Transfer exact immutable artifact to non-latest prerelease
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/52668596596" | jq -e '.conclusion=="success" and .head_sha=="7c41735d9dbecdad977c518b4f97045e8c2c7ffa"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18207241449" | jq -e '.expired==false and .digest=="sha256:fff1acdd9340ee7ea801284323e1b5a538d76b9b6d8facc5af859c2e747bc6ca" and .workflow_run.id==52668596596 and .size_in_bytes==192945902'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/52669835639" | jq -e '.conclusion=="success" and .head_sha=="11d8c0c31798b74360ed8647925ef8a714b6629c"'
+          gh api "repos/$GITHUB_REPOSITORY/releases/latest" | jq -e '.id==502527735 and .tag_name=="3.4.11-x.37-v63-rc9-telegram" and .prerelease==false and .draft==false'
+          d="$RUNNER_TEMP/exact"; mkdir -p "$d"
+          curl -fLsS --retry 2 --connect-timeout 15 --max-time 180 -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/18207241449/zip" -o "$d/artifact.zip"
+          printf '%s  %s\n' fff1acdd9340ee7ea801284323e1b5a538d76b9b6d8facc5af859c2e747bc6ca "$d/artifact.zip" | sha256sum -c -
+          printf '%s\n' IMAGE_ID.txt SHA256SUMS.txt SOURCES.txt "image-$VERSION-linux-amd64.tar.gz" remnawave-frontend.zip | LC_ALL=C sort | diff -u - <(unzip -Z1 "$d/artifact.zip" | LC_ALL=C sort)
+          mkdir "$d/assets"; unzip -q "$d/artifact.zip" -d "$d/assets"
+          cd "$d/assets"
+          sha256sum -c SHA256SUMS.txt
+          test "$(stat -c '%s' "image-$VERSION-linux-amd64.tar.gz")" = 179282945
+          printf '%s  %s\n' 3802b995f6580ae4176bbf40a95730faa63ef636d1a86a3aac604a9f55466858 "image-$VERSION-linux-amd64.tar.gz" | sha256sum -c -
+          grep -Fx sha256:7cdf157da1d3221250ef662aef952d307ce24b3e557454ef4039c16561d6bf99 IMAGE_ID.txt
+          tar -xOf "image-$VERSION-linux-amd64.tar.gz" manifest.json > "$d/manifest.json"
+          jq -e --arg ref "ghcr.io/samur005/backend-x:$VERSION" 'length==1 and .[0].RepoTags==[$ref]' "$d/manifest.json"
+          config=$(jq -er 'if length==1 then .[0].Config else error("multiple image entries") end' "$d/manifest.json")
+          tar -xOf "image-$VERSION-linux-amd64.tar.gz" "$config" > "$d/config.json"
+          printf '%s  %s\n' 38c08dad78c179c91a2e5e8d6d8e55c439d7a601b57f4b322f2e03c975afce3a "$d/config.json" | sha256sum -c -
+          printf '%s  %s\n' 630d90a29524d7eb1c73b646a6a890e38c7597fe3e5f3f9febd6a240ec9d4ca1 remnawave-frontend.zip | sha256sum -c -
+          grep -Fx "backend=$SOURCE" SOURCES.txt
+          grep -Fx frontend=20068d756d44c77d1adbf47568d9135906eb4372 SOURCES.txt
+          grep -Fx arch=linux/amd64 SOURCES.txt
+          test -z "$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$VERSION" --jq '.[].ref')"
+          gh release create "$VERSION" ./* --repo "$GITHUB_REPOSITORY" --target "$SOURCE" --title "Remnawave X RC10 compact backup archive UI (amd64)" --notes 'Exact combined RC10 artifact from CI run 52668596596 and independent audit 52669835639. Backup archives now appear as compact collapsed native disclosure rows showing date and size; full filename, SHA-256 and guarded download action remain inside. Exact RC9 upgrade, 171-migration clean install, 81 frontend and 44 backend regression tests and independent artifact audit passed. Backend source is unchanged. No NetBird, SSH, restoration gate, Telegram or backup storage changes. Non-latest prerelease for guarded deployment only; stable main and latest remain RC9 until qualified promotion.' --prerelease --latest=false
+          gh release view "$VERSION" --repo "$GITHUB_REPOSITORY" --json url,isPrerelease,tagName,assets
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$VERSION" > "$d/release.json"
+          jq -e --arg v "$VERSION" '.tag_name==$v and .prerelease==true and .draft==false and (.assets|length)==5 and any(.assets[]; .name==("image-"+$v+"-linux-amd64.tar.gz") and .size==179282945 and .digest=="sha256:3802b995f6580ae4176bbf40a95730faa63ef636d1a86a3aac604a9f55466858")' "$d/release.json"
+          for name in IMAGE_ID.txt SHA256SUMS.txt SOURCES.txt "image-$VERSION-linux-amd64.tar.gz" remnawave-frontend.zip; do
+            size=$(stat -c '%s' "$name")
+            digest="sha256:$(sha256sum "$name" | cut -d' ' -f1)"
+            jq -e --arg n "$name" --arg d "$digest" --argjson s "$size" 'any(.assets[]; .name==$n and .size==$s and .digest==$d)' "$d/release.json"
+            echo "ASSET_VERIFIED $name $size $digest"
+          done
+          image_url=$(jq -er --arg n "image-$VERSION-linux-amd64.tar.gz" '.assets[] | select(.name==$n) | .browser_download_url' "$d/release.json")
+          test "$image_url" = "https://github.com/samur005/backend-X/releases/download/$VERSION/image-$VERSION-linux-amd64.tar.gz"
+          curl -fLsS --retry 2 --connect-timeout 15 --max-time 300 "$image_url" -o "$d/republished-image.tar.gz"
+          test "$(stat -c '%s' "$d/republished-image.tar.gz")" = 179282945
+          printf '%s  %s\n' 3802b995f6580ae4176bbf40a95730faa63ef636d1a86a3aac604a9f55466858 "$d/republished-image.tar.gz" | sha256sum -c -
+          gzip -t "$d/republished-image.tar.gz"
+          jq -er '"RELEASE_ID=" + (.id|tostring), (.assets[] | "ASSET_ID="+(.id|tostring)+" "+.name)' "$d/release.json"
+          gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$VERSION" | jq -e --arg s "$SOURCE" '.object.type=="commit" and .object.sha==$s'
+          gh api "repos/$GITHUB_REPOSITORY/releases/latest" | jq -e '.id==502527735 and .tag_name=="3.4.11-x.37-v63-rc9-telegram" and .prerelease==false and .draft==false'
+          echo EXACT_RC10_PRERELEASE_TRANSFER_VERIFIED
