@@ -116,7 +116,8 @@ jobs:
           done
           curl -fsS --max-time 5 http://127.0.0.1:3001/health | jq -e '.status == "ok"'
           curl -fsS --max-time 5 -H "x-forwarded-for: 127.0.0.1" -H "x-forwarded-proto: https" http://127.0.0.1:3000/api/auth/status | jq -e '.response != null'
-          curl -fsS --max-time 5 -H "x-forwarded-for: 127.0.0.1" -H "x-forwarded-proto: https" http://127.0.0.1:3000/ | grep -q '<html'
+          curl -fsS --max-time 5 -H "x-forwarded-for: 127.0.0.1" -H "x-forwarded-proto: https" http://127.0.0.1:3000/ -o "$RUNNER_TEMP/frontend-smoke.html"
+          grep -q '<html' "$RUNNER_TEMP/frontend-smoke.html"
       - name: Push to GHCR and publish GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
