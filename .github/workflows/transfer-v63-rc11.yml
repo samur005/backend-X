@@ -1,0 +1,65 @@
+name: Transfer audited RC11 panel IP wizard without latest promotion
+on:
+  push:
+    branches: [release/v63-rc11-panel-ip-transfer]
+    paths: ['.github/workflows/transfer-v63-rc11.yml']
+permissions:
+  actions: read
+  contents: write
+jobs:
+  publish:
+    if: github.repository == 'samur005/backend-X' && github.ref == 'refs/heads/release/v63-rc11-panel-ip-transfer'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: 3.4.11-x.37-v63-rc11-panel-ip
+      SOURCE: 5cadd992a4c5804e81fbf038ea03706fcfa0e05c
+    steps:
+      - name: Transfer exact immutable artifact to non-latest prerelease
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/52681964653" | jq -e '.conclusion=="success" and .head_sha=="9b1093020529c54c17a9f1590b49f32ecf26b12e"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18212431907" | jq -e '.expired==false and .digest=="sha256:009d05faaa50367b425dea05340ddb1fcfc3b05a88297695103996d39788ba89" and .workflow_run.id==52681964653 and .size_in_bytes==192967040'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/52683032196" | jq -e '.conclusion=="success" and .head_sha=="3a10d4d3746405fe07cda6a8fb18015dae472c26"'
+          gh api "repos/$GITHUB_REPOSITORY/releases/latest" | jq -e '.id==503367635 and .tag_name=="3.4.11-x.37-v63-rc10-backup-ui" and .prerelease==false and .draft==false'
+          d="$RUNNER_TEMP/exact"; mkdir -p "$d"
+          curl -fLsS --retry 2 --connect-timeout 15 --max-time 180 -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/18212431907/zip" -o "$d/artifact.zip"
+          printf '%s  %s\n' 009d05faaa50367b425dea05340ddb1fcfc3b05a88297695103996d39788ba89 "$d/artifact.zip" | sha256sum -c -
+          printf '%s\n' IMAGE_ID.txt SHA256SUMS.txt SOURCES.txt "image-$VERSION-linux-amd64.tar.gz" remnawave-frontend.zip | LC_ALL=C sort | diff -u - <(unzip -Z1 "$d/artifact.zip" | LC_ALL=C sort)
+          mkdir "$d/assets"; unzip -q "$d/artifact.zip" -d "$d/assets"
+          cd "$d/assets"
+          sha256sum -c SHA256SUMS.txt
+          test "$(stat -c '%s' "image-$VERSION-linux-amd64.tar.gz")" = 179299867
+          printf '%s  %s\n' cb98964f8a01cd11cd40c4059d6e52e3e743fbf7235db883deabd06c205ab766 "image-$VERSION-linux-amd64.tar.gz" | sha256sum -c -
+          grep -Fx sha256:69d9dc75d197259d18aa6858f84e315e9d861f02b4e289c1662d6c640977dd8b IMAGE_ID.txt
+          tar -xOf "image-$VERSION-linux-amd64.tar.gz" manifest.json > "$d/manifest.json"
+          jq -e --arg ref "ghcr.io/samur005/backend-x:$VERSION" 'length==1 and .[0].RepoTags==[$ref]' "$d/manifest.json"
+          config=$(jq -er 'if length==1 then .[0].Config else error("multiple image entries") end' "$d/manifest.json")
+          tar -xOf "image-$VERSION-linux-amd64.tar.gz" "$config" > "$d/config.json"
+          printf '%s  %s\n' e7cd90e48ba1b4c874694d11896f55363eca6b574c11b982c7c5636115b1122d "$d/config.json" | sha256sum -c -
+          printf '%s  %s\n' 8db7d99a9d111da1a854da280ff766e2d85348227bed594d91c190cbe3ee793a remnawave-frontend.zip | sha256sum -c -
+          grep -Fx "backend=$SOURCE" SOURCES.txt
+          grep -Fx frontend=caef8cb44cae706eb0503d16ea734a467f4e8318 SOURCES.txt
+          grep -Fx arch=linux/amd64 SOURCES.txt
+          test -z "$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$VERSION" --jq '.[].ref')"
+          gh release create "$VERSION" ./* --repo "$GITHUB_REPOSITORY" --target "$SOURCE" --title "Remnawave X RC11 panel IP migration wizard (amd64)" --notes 'Exact RC11 artifact from CI run 52681964653 and independent audit 52683032196. Adds read-only administrative panel IP migration planner (IPv4, selected registered nodes, verification and rollback checklist); no automatic firewall, SSH or route changes. Exact RC10 upgrade, 171-migration clean install, 86 frontend and 44 backend regression tests passed. Backend unchanged; NetBird JOIN remains disabled. Non-latest prerelease for guarded deployment only; stable main and latest remain RC10 until qualified promotion.' --prerelease --latest=false
+          gh release view "$VERSION" --repo "$GITHUB_REPOSITORY" --json url,isPrerelease,tagName,assets
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$VERSION" > "$d/release.json"
+          jq -e --arg v "$VERSION" '.tag_name==$v and .prerelease==true and .draft==false and (.assets|length)==5 and any(.assets[]; .name==("image-"+$v+"-linux-amd64.tar.gz") and .size==179299867 and .digest=="sha256:cb98964f8a01cd11cd40c4059d6e52e3e743fbf7235db883deabd06c205ab766")' "$d/release.json"
+          for name in IMAGE_ID.txt SHA256SUMS.txt SOURCES.txt "image-$VERSION-linux-amd64.tar.gz" remnawave-frontend.zip; do
+            size=$(stat -c '%s' "$name")
+            digest="sha256:$(sha256sum "$name" | cut -d' ' -f1)"
+            jq -e --arg n "$name" --arg d "$digest" --argjson s "$size" 'any(.assets[]; .name==$n and .size==$s and .digest==$d)' "$d/release.json"
+            echo "ASSET_VERIFIED $name $size $digest"
+          done
+          image_url=$(jq -er --arg n "image-$VERSION-linux-amd64.tar.gz" '.assets[] | select(.name==$n) | .browser_download_url' "$d/release.json")
+          test "$image_url" = "https://github.com/samur005/backend-X/releases/download/$VERSION/image-$VERSION-linux-amd64.tar.gz"
+          curl -fLsS --retry 2 --connect-timeout 15 --max-time 300 "$image_url" -o "$d/republished-image.tar.gz"
+          test "$(stat -c '%s' "$d/republished-image.tar.gz")" = 179299867
+          printf '%s  %s\n' cb98964f8a01cd11cd40c4059d6e52e3e743fbf7235db883deabd06c205ab766 "$d/republished-image.tar.gz" | sha256sum -c -
+          gzip -t "$d/republished-image.tar.gz"
+          jq -er '"RELEASE_ID=" + (.id|tostring), (.assets[] | "ASSET_ID="+(.id|tostring)+" "+.name)' "$d/release.json"
+          gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$VERSION" | jq -e --arg s "$SOURCE" '.object.type=="commit" and .object.sha==$s'
+          gh api "repos/$GITHUB_REPOSITORY/releases/latest" | jq -e '.id==503367635 and .tag_name=="3.4.11-x.37-v63-rc10-backup-ui" and .prerelease==false and .draft==false'
+          echo EXACT_RC11_PRERELEASE_TRANSFER_VERIFIED
