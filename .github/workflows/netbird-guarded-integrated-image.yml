@@ -2,8 +2,9 @@ name: NetBird guarded integrated image candidate
 on:
   push:
     branches: ['candidate/netbird-install-only-image-20261230']
+    paths: ['.github/workflows/netbird-guarded-integrated-image.yml']
 permissions:
-  contents: read
+  contents: write
 jobs:
   image:
     runs-on: ubuntu-latest
@@ -49,7 +50,6 @@ jobs:
           Path("Dockerfile.candidate").write_text(s)
           PY
           docker build --file Dockerfile.candidate --tag rwx-netbird-install-only:lab-candidate \
-            --build-arg BRANCH=candidate \
             --build-arg __RW_METADATA_GIT_BACKEND_COMMIT=db2a41fbdb263c106f3430680229525185a1dcdc \
             --build-arg __RW_METADATA_GIT_FRONTEND_COMMIT=9fad1f84d980db0c34419dea3fa10a39d2c292f2 \
             --build-arg __RW_METADATA_GIT_BRANCH=candidate \
@@ -57,6 +57,7 @@ jobs:
       - name: Verify packaged guarded UI and backend without networking
         run: |
           set -eux
+          docker image inspect --format '{{range .Config.Env}}{{println .}}{{end}}' rwx-netbird-install-only:lab-candidate | grep -Fx REMNAWAVE_BRANCH=main
           docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --pids-limit 64 --memory 128m --user 65534:65534 --entrypoint /bin/sh rwx-netbird-install-only:lab-candidate -ec '
             test -s /opt/app/frontend/index.html
             test -s /opt/app/openapi.json
@@ -79,3 +80,15 @@ jobs:
           if-no-files-found: error
           retention-days: 7
           compression-level: 0
+      - name: Publish corrected isolated lab image
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: samur005/backend-X
+        run: |
+          set -eux
+          (cd output && sha256sum -c SHA256SUMS)
+          gh release create rwx-netbird-install-only-lab-20261230-r2 \
+            --target "$GITHUB_SHA" --prerelease --latest=false \
+            --title 'NetBird install-only integrated lab image r2' \
+            --notes 'Corrects the Docker runtime branch argument to the project default. For isolated tests only; automatic join remains closed. Not a production update.' \
+            output/rwx-netbird-install-only-lab-amd64.tar.gz output/SHA256SUMS output/image-id.txt
