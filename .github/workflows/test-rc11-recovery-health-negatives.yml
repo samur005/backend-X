@@ -1,0 +1,53 @@
+name: RC11 recovery read-only health negative cases
+on:
+  push:
+    branches: [candidate/rc11-recovery-health-negatives]
+    paths:
+      - '.github/workflows/test-rc11-recovery-health-negatives.yml'
+      - 'src/common/axios/managed-health-transport.test.ts'
+permissions:
+  contents: read
+jobs:
+  negative-health:
+    if: github.repository == 'samur005/backend-X' && github.ref == 'refs/heads/candidate/rc11-recovery-health-negatives'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24.24.0
+      - name: Verify test-only scope and install locked dependencies
+        run: |
+          set -euo pipefail
+          base=5cadd992a4c5804e81fbf038ea03706fcfa0e05c
+          git merge-base --is-ancestor "$base" HEAD
+          if git diff --name-only "$base" HEAD | grep -vE '^([.]github/workflows/test-rc11-recovery-health-negatives[.]yml|src/common/axios/managed-health-transport[.]test[.]ts)$'; then exit 1; fi
+          test "$(node --version)" = v24.24.0
+          npm ci --ignore-scripts --no-audit --no-fund
+      - name: Compile the real read-only probe and local admission fixture
+        run: |
+          set -euo pipefail
+          node <<'JS'
+          const fs=require('node:fs'),path=require('node:path'),ts=require('typescript');
+          const axios=['managed-health-transport','managed-health-transport.test','managed-node-identity','managed-socks-agent','mtls-agent'];
+          const management=['local-admission','local-admission.test','local-worker-drain'];
+          for(const [dir,files] of [['axios',axios],['management',management]]) {
+            for(const f of files) {
+              const input=path.join('src/common',dir,f+'.ts');
+              const output=path.join('.fixture',dir,f+'.js');
+              const result=ts.transpileModule(fs.readFileSync(input,'utf8'), {
+                fileName:input,reportDiagnostics:true,
+                compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,esModuleInterop:true}
+              });
+              if(result.diagnostics.some(x=>x.category===ts.DiagnosticCategory.Error)) throw Error('Compilation failed: '+input);
+              fs.mkdirSync(path.dirname(output),{recursive:true});fs.writeFileSync(output,result.outputText);
+            }
+          }
+          JS
+          # All listeners belong to ephemeral loopback fixtures, no real nodes or keys.
+          node --test .fixture/axios/managed-health-transport.test.js .fixture/management/local-admission.test.js
+          echo READ_ONLY_NEGATIVE_HEALTH_AND_CLOSED_ADMISSION_PASS
