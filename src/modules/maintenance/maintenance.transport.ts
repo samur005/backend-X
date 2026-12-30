@@ -286,7 +286,7 @@ function validateNetbirdSetup(action: MaintenanceAction, payload: JsonRecord): v
         valid = exact(['planId','setupKeys']) && id && isRecord(keys) && Object.keys(keys).length <= 4 &&
             Object.entries(keys).every(([k,v]) => (k === 'panel' || SSH_NODE_UUID.test(k)) && typeof v === 'string' && NETBIRD_SETUP_KEY.test(v)) &&
             new Set(Object.keys(keys).map(k => k.toLowerCase())).size === Object.keys(keys).length && new Set(Object.values(keys)).size === Object.keys(keys).length;
-        if (valid && Object.keys(keys).length !== 0) throw new MaintenanceInputError('NetBird automatic join is not release-qualified');
+        if (valid && isRecord(keys) && Object.keys(keys).length !== 0) throw new MaintenanceInputError('NetBird automatic join is not release-qualified');
     }
     if (!valid) throw new MaintenanceInputError('Invalid NetBird setup request');
 }
