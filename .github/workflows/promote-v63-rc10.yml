@@ -1,0 +1,46 @@
+name: Promote qualified RC10 backup UI release
+on:
+  push:
+    branches: [release/v63-rc10-backup-ui-promote]
+    paths: ['.github/workflows/promote-v63-rc10.yml']
+permissions:
+  contents: write
+  actions: read
+jobs:
+  promote:
+    if: github.repository == 'samur005/backend-X' && github.ref == 'refs/heads/release/v63-rc10-backup-ui-promote'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: 3.4.11-x.37-v63-rc10-backup-ui
+      SOURCE: 5cadd992a4c5804e81fbf038ea03706fcfa0e05c
+    steps:
+      - name: Promote exact qualified archive without altering bytes or tags
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/52670102261" | jq -e '.conclusion=="success" and .head_sha=="61e4fdbd022bdbd9b73e96bd8ffad35473a19f7a"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/52668596596" | jq -e '.conclusion=="success" and .head_sha=="7c41735d9dbecdad977c518b4f97045e8c2c7ffa"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/52669835639" | jq -e '.conclusion=="success" and .head_sha=="11d8c0c31798b74360ed8647925ef8a714b6629c"'
+          gh api "repos/samur005/remnawave-reverse-proxy-X/actions/runs/52670231415" | jq -e '.conclusion=="success" and .head_sha=="fb53ec786d91e13aad2c1286c18c7fca898457d1"'
+          gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" | jq -e --arg s "$SOURCE" '.object.sha==$s'
+          gh api "repos/samur005/frontend-X/git/ref/heads/main" | jq -e '.object.sha=="20068d756d44c77d1adbf47568d9135906eb4372"'
+          gh api "repos/samur005/remnawave-reverse-proxy-X/git/ref/heads/main" | jq -e '.object.sha=="ff1aac7435046edd25c22b1c25ffc13226f903b6"'
+          gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$VERSION" | jq -e --arg s "$SOURCE" '.object.type=="commit" and .object.sha==$s'
+          gh api "repos/$GITHUB_REPOSITORY/releases/latest" | jq -e '.id==502527735 and .tag_name=="3.4.11-x.37-v63-rc9-telegram" and .prerelease==false and .draft==false'
+          d="$RUNNER_TEMP/receipt"; mkdir -p "$d"
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$VERSION" > "$d/before.json"
+          jq -e --arg v "$VERSION" '.id==503367635 and .tag_name==$v and .prerelease==true and .draft==false and (.assets|length)==5 and any(.assets[]; .id==969108554 and .name==("image-"+$v+"-linux-amd64.tar.gz") and .size==179282945 and .digest=="sha256:3802b995f6580ae4176bbf40a95730faa63ef636d1a86a3aac604a9f55466858")' "$d/before.json"
+          jq -S '[.assets[]|{id,name,size,digest}]|sort_by(.name)' "$d/before.json" > "$d/assets-before.json"
+          printf '%s\n' '[{"id":969108562,"name":"IMAGE_ID.txt","size":72,"digest":"sha256:3fdf78f6bcbc8ef1a1f3f0b6a4916fea70016383e15aa7253fbf919a0e68526e"},{"id":969108557,"name":"SHA256SUMS.txt","size":372,"digest":"sha256:db9c01f1a934919295d69c37884780e84d69b3d6afa375a71dd0304175aa1691"},{"id":969108560,"name":"SOURCES.txt","size":116,"digest":"sha256:b27101b699f74538058392b3c367c458cca20dcf2b42845cec79aa9996a10cce"},{"id":969108554,"name":"image-3.4.11-x.37-v63-rc10-backup-ui-linux-amd64.tar.gz","size":179282945,"digest":"sha256:3802b995f6580ae4176bbf40a95730faa63ef636d1a86a3aac604a9f55466858"},{"id":969108558,"name":"remnawave-frontend.zip","size":13661687,"digest":"sha256:630d90a29524d7eb1c73b646a6a890e38c7597fe3e5f3f9febd6a240ec9d4ca1"}]' | jq -S 'sort_by(.name)' > "$d/assets-expected.json"
+          cmp "$d/assets-expected.json" "$d/assets-before.json"
+          gh release edit "$VERSION" --repo "$GITHUB_REPOSITORY" --prerelease=false --latest --title "Remnawave X RC10 — Compact backup archive list (amd64)" --notes 'Qualified exact RC10 image from CI 52668596596, audit 52669835639 and immutable transfer 52670102261; installer x.22 exact image and unchanged maintenance service qualified in 52670231415. Backup archive list now uses compact collapsed, accessible disclosure rows with date and size; full filename, SHA-256 and guarded download remain inside. Same backend source as RC9. Fresh 171-migration install, exact RC9 database compatibility, 81 frontend tests, 44 backend regression tests, typecheck, production build and PostgreSQL pool check passed. NetBird, SSH, restoration gates, Telegram and stored backup data are unchanged. GitHub stable publication verified independently of production deployment.'
+          gh api "repos/$GITHUB_REPOSITORY/releases/latest" > "$d/after.json"
+          jq -e --arg v "$VERSION" '.id==503367635 and .tag_name==$v and .prerelease==false and .draft==false' "$d/after.json"
+          test "$(jq -r '.id' "$d/before.json")" = "$(jq -r '.id' "$d/after.json")"
+          jq -S '[.assets[]|{id,name,size,digest}]|sort_by(.name)' "$d/after.json" > "$d/assets-after.json"
+          cmp "$d/assets-before.json" "$d/assets-after.json"
+          gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$VERSION" | jq -e --arg s "$SOURCE" '.object.sha==$s'
+          jq '{id,tag_name,prerelease,draft,html_url}' "$d/after.json"
+          cat "$d/assets-after.json"
+          echo EXACT_QUALIFIED_RC10_STABLE_PROMOTED
