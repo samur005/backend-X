@@ -27,7 +27,7 @@ test('qualified direct actions admit only validated plans and explicit mutations
         assert.equal(validateMaintenanceRequest({action,payload,confirm:true}).confirm,true);
         assert.throws(()=>validateMaintenanceRequest({action,payload:{...payload,sshTarget:'bad'},confirm:true}));
     }
-    for(const action of ['tunnels.direct.shell','tunnels.management.catalog']) assert.throws(()=>validateMaintenanceRequest({action,payload:{},confirm:true}));
+    for(const action of ['tunnels.direct.shell','tunnels.management.shell','tunnels.management.autofailover']) assert.throws(()=>validateMaintenanceRequest({action,payload:{},confirm:true}));
     assert.throws(()=>validateMaintenanceRequest({action:'tunnels.direct.plan',payload:{...spec,mode:'reverse'}}));
     assert.throws(()=>validateMaintenanceRequest({action:'tunnels.direct.plan',payload:{...spec,sshCommand:'bad'}}));
 });

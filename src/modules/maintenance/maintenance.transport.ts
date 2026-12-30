@@ -2,7 +2,7 @@ import type { NextFunction, Request, Response } from 'express';
 import { type ClientRequest, type IncomingMessage, request, type RequestOptions } from 'node:http';
 
 import { ROLE } from '../../../libs/contract/constants/roles/role';
-import { CASCADE_ACTIONS, CASCADE_RELEASE_VERIFIED, DIRECT_CASCADE_ACTIONS, DIRECT_CASCADE_RELEASE_VERIFIED, validTunnelRequest } from './tunnels.contract';
+import { CASCADE_ACTIONS, CASCADE_RELEASE_VERIFIED, DIRECT_CASCADE_ACTIONS, DIRECT_CASCADE_RELEASE_VERIFIED, MANAGEMENT_ACTIONS, MANAGEMENT_TUNNEL_RELEASE_VERIFIED, validTunnelRequest } from './tunnels.contract';
 
 export const MAINTENANCE_SOCKET = '/run/remnawave-maintenance/ops.sock';
 export const MAINTENANCE_BODY_LIMIT = 16 * 1024;
@@ -86,19 +86,21 @@ const ACTIONS = [
     'telegram.proxy.stop',
     'telegram.proxy.remove',
     'telegram.proxy.test',
+    ...MANAGEMENT_ACTIONS,
     ...CASCADE_ACTIONS,
     ...DIRECT_CASCADE_ACTIONS,
 ] as const;
 
 export type MaintenanceAction = (typeof ACTIONS)[number];
 const CACHE_MIGRATION_TRANSPORT_WRITES_ENABLED: boolean = false;
+const managementActions = new Set<string>(MANAGEMENT_ACTIONS);
 const cascadeActions = new Set<string>(CASCADE_ACTIONS);
 const directCascadeActions = new Set<string>(DIRECT_CASCADE_ACTIONS);
 // Qualified host implementation admits HTTP-01 standalone/webroot only;
 // the host re-evaluates the saved lineage/consumer on every plan/apply.
 export const CERTIFICATE_WIZARD_RELEASE_VERIFIED = true;
 const CERTIFICATE_WIZARD_ACTIONS = new Set(['certificates.catalog','certificates.plan','certificates.apply','certificates.recover']);
-const ALLOWED_ACTIONS = new Set<string>(ACTIONS.filter(action => (CASCADE_RELEASE_VERIFIED || !cascadeActions.has(action)) && (DIRECT_CASCADE_RELEASE_VERIFIED || !directCascadeActions.has(action)) && (CERTIFICATE_WIZARD_RELEASE_VERIFIED || !CERTIFICATE_WIZARD_ACTIONS.has(action))));
+const ALLOWED_ACTIONS = new Set<string>(ACTIONS.filter(action => (MANAGEMENT_TUNNEL_RELEASE_VERIFIED || !managementActions.has(action)) && (CASCADE_RELEASE_VERIFIED || !cascadeActions.has(action)) && (DIRECT_CASCADE_RELEASE_VERIFIED || !directCascadeActions.has(action)) && (CERTIFICATE_WIZARD_RELEASE_VERIFIED || !CERTIFICATE_WIZARD_ACTIONS.has(action))));
 
 const CONFIRM_ACTIONS = new Set<MaintenanceAction>([
     'backup.restore.cache.apply',
@@ -138,6 +140,10 @@ const CONFIRM_ACTIONS = new Set<MaintenanceAction>([
     'telegram.proxy.stop',
     'telegram.proxy.remove',
     'telegram.proxy.test',
+    'tunnels.management.apply',
+    'tunnels.management.disable',
+    'tunnels.management.firewall.apply',
+    'tunnels.management.firewall.rollback',
     'tunnels.cascade.apply',
     'tunnels.cascade.recover',
     'tunnels.direct.apply',
@@ -407,7 +413,7 @@ export function validateMaintenanceRequest(input: unknown): MaintenanceRequest {
         payload: (input.payload ?? {}) as JsonRecord,
         confirm: input.confirm === true,
     };
-    if ((cascadeActions.has(action) || directCascadeActions.has(action)) && !validTunnelRequest(action, normalized.payload, normalized.confirm))
+    if ((managementActions.has(action) || cascadeActions.has(action) || directCascadeActions.has(action)) && !validTunnelRequest(action, normalized.payload, normalized.confirm))
         throw new MaintenanceInputError('Invalid cascade request');
     validateSshEnrollment(action, normalized.payload);
     validateNetbirdSetup(action, normalized.payload);

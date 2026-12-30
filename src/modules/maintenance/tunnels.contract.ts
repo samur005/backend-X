@@ -1,8 +1,23 @@
-/** Preliminary contract for host tunnel operations.
- * These actions MUST remain absent from the maintenance allowlist until the
- * host implementation has been integrated and independently verified.
+/** Contract for host tunnel operations (management reserve SSH, reverse and direct cascades).
+ * Hot/automatic management failover MUST stay disabled while
+ * assertRuntimeWriterFenceQualified() remains false.
  */
-const MANAGEMENT = ['catalog','plan','apply','status','disable'] as const
+const MANAGEMENT = ['catalog','plan','apply','status','disable','firewall.plan','firewall.apply','firewall.rollback'] as const
+export const MANAGEMENT_ACTIONS = [
+    'tunnels.management.catalog',
+    'tunnels.management.plan',
+    'tunnels.management.apply',
+    'tunnels.management.status',
+    'tunnels.management.disable',
+    'tunnels.management.firewall.plan',
+    'tunnels.management.firewall.apply',
+    'tunnels.management.firewall.rollback',
+] as const
+// Release-time code gate for ops_daemon read-only diagnostics, firewall
+// reconciliation, and operator-confirmed manual cold switch/return.
+export const MANAGEMENT_TUNNEL_RELEASE_VERIFIED = true
+// Hot / automatic failover stays hard-disabled while assertRuntimeWriterFenceQualified() is false.
+export const MANAGEMENT_HOT_FAILOVER_ENABLED = false
 export const CASCADE_ACTIONS = ['tunnels.cascade.catalog','tunnels.cascade.plan','tunnels.cascade.apply','tunnels.cascade.status','tunnels.cascade.recover'] as const
 // Release-time code gate, not a caller or runtime environment flag.
 export const CASCADE_RELEASE_VERIFIED = true
@@ -13,7 +28,16 @@ export const TUNNEL_ACTIONS = [
     ...CASCADE_ACTIONS,
     ...DIRECT_CASCADE_ACTIONS
 ] as const
-export const TUNNEL_CONFIRM = new Set(['tunnels.management.apply','tunnels.management.disable','tunnels.cascade.apply','tunnels.cascade.recover','tunnels.direct.apply','tunnels.direct.recover'])
+export const TUNNEL_CONFIRM = new Set([
+    'tunnels.management.apply',
+    'tunnels.management.disable',
+    'tunnels.management.firewall.apply',
+    'tunnels.management.firewall.rollback',
+    'tunnels.cascade.apply',
+    'tunnels.cascade.recover',
+    'tunnels.direct.apply',
+    'tunnels.direct.recover',
+])
 const UUID=/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$(?![\s\S])/
 const ID=/^[0-9a-f]{32}$(?![\s\S])/
 const uuid=(v:unknown):v is string=>typeof v==='string'&&UUID.test(v)
@@ -31,7 +55,7 @@ export function validTunnelRequest(action:unknown,payload:unknown,confirm:unknow
     const exact=(fields:string[])=>Object.keys(p).length===fields.length&&fields.every(f=>Object.hasOwn(p,f))
     if(action.endsWith('.catalog'))return exact([])
     if(action.endsWith('.apply'))return exact(['planId'])&&id(p.planId)
-    if(['tunnels.cascade.recover','tunnels.cascade.status','tunnels.direct.recover','tunnels.direct.status'].includes(action))return exact(['operationId'])&&id(p.operationId)
+    if(['tunnels.management.firewall.rollback','tunnels.cascade.recover','tunnels.cascade.status','tunnels.direct.recover','tunnels.direct.status'].includes(action))return exact(['operationId'])&&id(p.operationId)
     if(action.startsWith('tunnels.management.'))return exact(['nodeUuid'])&&uuid(p.nodeUuid)
     const direct=action==='tunnels.direct.plan'
     if(!direct&&action!=='tunnels.cascade.plan')return false
