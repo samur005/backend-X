@@ -1,0 +1,391 @@
+# Release Remnawave X 3.4.11-x.42: backend + frontend, multi-arch (linux/amd64 + linux/arm64).
+# arm64 is built natively on ubuntu-24.04-arm; if that runner is unavailable the workflow can be
+# re-run with arm_builder=qemu (QEMU emulation on ubuntu-latest). Any GHCR failure fails the job.
+name: Release Remnawave X 3.4.11-x.42 (backend + frontend, multi-arch)
+on:
+  push:
+    branches: [release/3.4.11-x.42]
+    paths: ['.github/workflows/release-3.4.11-x.42.yml']
+  workflow_dispatch:
+    inputs:
+      arm_builder:
+        description: arm64 builder
+        type: choice
+        options: [native, qemu]
+        default: native
+permissions:
+  contents: write
+  packages: write
+concurrency:
+  group: rwx-release-3.4.11-x.42
+  cancel-in-progress: false
+env:
+  VERSION: 3.4.11-x.42
+  IMAGE: ghcr.io/samur005/backend-x
+  BACKEND_COMMIT: 4cad0c1611d48c70cd191ec90d9240dfbed8b5c9
+  FRONTEND_COMMIT: 928c98635a220d3d1e470e9e773ddb8989581917
+jobs:
+  frontend:
+    if: github.repository == 'samur005/backend-X' && github.ref == 'refs/heads/release/3.4.11-x.42'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Verify commits and tag uniqueness
+        run: |
+          set -euo pipefail
+          git merge-base --is-ancestor "$BACKEND_COMMIT" HEAD
+          test -z "$(git ls-remote --tags origin "refs/tags/$VERSION")"
+      - name: Build and test frontend-X
+        run: |
+          set -euo pipefail
+          git clone --quiet --no-checkout https://github.com/samur005/frontend-X.git "$RUNNER_TEMP/frontend-x"
+          git -C "$RUNNER_TEMP/frontend-x" checkout --detach "$FRONTEND_COMMIT"
+          test "$(git -C "$RUNNER_TEMP/frontend-x" rev-parse HEAD)" = "$FRONTEND_COMMIT"
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$RUNNER_TEMP/frontend-x:/src" -w /src node:24.22-trixie-slim sh -ec '
+            npm ci --no-audit --no-fund
+            node --test tests/*.test.mjs
+            npm run start:build
+          '
+          test -s "$RUNNER_TEMP/frontend-x/dist/index.html"
+          (cd "$RUNNER_TEMP/frontend-x" && zip -qr "$GITHUB_WORKSPACE/frontend-x42.zip" dist)
+          cp "$GITHUB_WORKSPACE/frontend-x42.zip" "$RUNNER_TEMP/remnawave-frontend.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: frontend-x42
+          path: ${{ runner.temp }}/remnawave-frontend.zip
+          retention-days: 7
+          if-no-files-found: error
+
+  build-amd64:
+    needs: frontend
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          ref: ${{ env.BACKEND_COMMIT }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: frontend-x42
+          path: ${{ runner.temp }}
+      - name: Place bundled frontend in build context
+        run: cp "$RUNNER_TEMP/remnawave-frontend.zip" frontend-x42.zip
+      - name: Prepare Dockerfile with bundled frontend-X
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          src = Path('Dockerfile').read_text()
+          src = src.replace('ARG SINGBOX_SCHEMA_URL=', 'COPY frontend-x42.zip /opt/frontend/frontend.zip\nARG SINGBOX_SCHEMA_URL=', 1)
+          old = '    && curl -L ${FRONTEND_URL} -o frontend.zip \\\n'
+          assert src.count(old) == 1, 'unexpected frontend Dockerfile'
+          Path('Dockerfile.x42').write_text(src.replace(old, '', 1))
+          PY
+      - name: Build exact backend+frontend image (amd64)
+        run: |
+          set -euo pipefail
+          BUILD_TIME="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          docker buildx build --platform linux/amd64 --provenance=false --load -f Dockerfile.x42 \
+            --build-arg "__RW_METADATA_VERSION=$VERSION" \
+            --build-arg "__RW_METADATA_GIT_BACKEND_COMMIT=$BACKEND_COMMIT" \
+            --build-arg "__RW_METADATA_GIT_FRONTEND_COMMIT=$FRONTEND_COMMIT" \
+            --build-arg "__RW_METADATA_GIT_BRANCH=main" \
+            --build-arg "__RW_METADATA_BUILD_TIME=$BUILD_TIME" \
+            --label "org.opencontainers.image.version=$VERSION" \
+            --label "org.opencontainers.image.revision=$BACKEND_COMMIT" \
+            --label "io.remnawave.frontend.revision=$FRONTEND_COMMIT" \
+            -t "$IMAGE:$VERSION-amd64" .
+          docker run --rm --entrypoint sh "$IMAGE:$VERSION-amd64" -ec '
+            node --check dist/app.js
+            node --check dist/processors.js
+            node --check dist/scheduler.js
+            node --check dist/seed.js
+            node --check dist/cli.js
+            test -s frontend/index.html
+            test -d prisma/migrations
+            grep -Fq "enable.apply" dist/app.js
+            grep -Fq "tunnels.management." dist/app.js
+            grep -Fq "netbird" dist/app.js
+            grep -Fq "tunnels.cascade.remove.apply" dist/app.js
+            grep -Fq "bridge.remove.apply" dist/app.js
+          '
+      - name: Smoke test against fresh Postgres + Valkey
+        run: |
+          set -euo pipefail
+          trap 'docker rm -f rwx-x42-app remnawave-db rwx-x42-cache >/dev/null 2>&1 || true; docker network rm rwx-x42-net >/dev/null 2>&1 || true; docker volume rm rwx-x42-socket >/dev/null 2>&1 || true' EXIT
+          docker network create rwx-x42-net
+          docker volume create rwx-x42-socket
+          umask 077
+          pgpass=$(openssl rand -hex 20); appsecret=$(openssl rand -hex 32); metrics=$(openssl rand -hex 16)
+          printf '%s\n' "POSTGRES_USER=fixture_admin" "POSTGRES_PASSWORD=$pgpass" "POSTGRES_DB=postgres" > "$RUNNER_TEMP/pg.env"
+          docker run -d --name remnawave-db --network rwx-x42-net --env-file "$RUNNER_TEMP/pg.env" postgres:18.6
+          docker run -d --name rwx-x42-cache --network rwx-x42-net -v rwx-x42-socket:/var/run/valkey valkey/valkey:9.1.2-alpine valkey-server --save '' --appendonly no --maxmemory-policy noeviction --unixsocket /var/run/valkey/valkey.sock --unixsocketperm 777 --port 0
+          for i in {1..60}; do
+            if docker exec remnawave-db pg_isready -U fixture_admin -d postgres && docker exec rwx-x42-cache valkey-cli -s /var/run/valkey/valkey.sock ping; then break; fi
+            sleep 2
+          done
+          cat > "$RUNNER_TEMP/app.env" <<ENV2
+          DATABASE_URL=postgresql://fixture_admin:$pgpass@remnawave-db:5432/postgres?schema=public
+          DIRECT_URL=postgresql://fixture_admin:$pgpass@remnawave-db:5432/postgres?schema=public
+          APP_SECRET=$appsecret
+          FRONT_END_DOMAIN=*
+          PANEL_DOMAIN=fixture.invalid
+          SUB_PUBLIC_DOMAIN=fixture.invalid/sub
+          METRICS_USER=fixture
+          METRICS_PASS=$metrics
+          APP_PORT=3000
+          METRICS_PORT=3001
+          API_INSTANCES=1
+          WORKER_INSTANCES=1
+          REDIS_SOCKET=/var/run/valkey/valkey.sock
+          REDIS_DB=1
+          IS_TELEGRAM_NOTIFICATIONS_ENABLED=false
+          WEBHOOK_ENABLED=false
+          DISABLE_FRONTEND=false
+          TZ=UTC
+          ENV2
+          docker run -d --name rwx-x42-app --network rwx-x42-net --env-file "$RUNNER_TEMP/app.env" -v rwx-x42-socket:/var/run/valkey -p 127.0.0.1:3000:3000 -p 127.0.0.1:3001:3001 "$IMAGE:$VERSION-amd64"
+          for i in {1..150}; do
+            if [ "$(docker inspect -f '{{.State.Running}}' rwx-x42-app)" != true ]; then echo "Exited early" >&2; docker logs rwx-x42-app | tail -n 50; exit 1; fi
+            if curl -fsS --max-time 3 http://127.0.0.1:3001/health >/dev/null && curl -fsS --max-time 3 -H "x-forwarded-for: 127.0.0.1" -H "x-forwarded-proto: https" http://127.0.0.1:3000/api/auth/status >/dev/null; then break; fi
+            sleep 2
+          done
+          curl -fsS --max-time 5 http://127.0.0.1:3001/health | jq -e '.status == "ok"'
+          curl -fsS --max-time 5 -H "x-forwarded-for: 127.0.0.1" -H "x-forwarded-proto: https" http://127.0.0.1:3000/api/auth/status | jq -e '.response != null'
+          curl -fsS --max-time 5 -H "x-forwarded-for: 127.0.0.1" -H "x-forwarded-proto: https" http://127.0.0.1:3000/ -o "$RUNNER_TEMP/frontend-smoke.html"
+          grep -q '<html' "$RUNNER_TEMP/frontend-smoke.html"
+      - name: Save amd64 image
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/out"
+          test "$(docker image inspect --format '{{.Os}}/{{.Architecture}}' "$IMAGE:$VERSION-amd64")" = linux/amd64
+          docker image inspect --format '{{.Id}}' "$IMAGE:$VERSION-amd64" > "$RUNNER_TEMP/out/IMAGE_ID.txt"
+          docker save "$IMAGE:$VERSION-amd64" | gzip -n -1 > "$RUNNER_TEMP/out/image-$VERSION-linux-amd64.tar.gz"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: image-amd64
+          path: ${{ runner.temp }}/out
+          retention-days: 7
+          if-no-files-found: error
+
+  build-arm64:
+    needs: frontend
+    runs-on: ${{ github.event.inputs.arm_builder == 'qemu' && 'ubuntu-latest' || 'ubuntu-24.04-arm' }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          ref: ${{ env.BACKEND_COMMIT }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: frontend-x42
+          path: ${{ runner.temp }}
+      - name: Place bundled frontend in build context
+        run: cp "$RUNNER_TEMP/remnawave-frontend.zip" frontend-x42.zip
+      - name: Enable QEMU for arm64 when requested
+        if: github.event.inputs.arm_builder == 'qemu'
+        run: |
+          set -euo pipefail
+          docker run --privileged --rm tonistiigi/binfmt --install arm64
+      - name: Check native arm64 runner
+        run: |
+          set -euo pipefail
+          uname -m
+          if [ "${{ github.event.inputs.arm_builder }}" != qemu ]; then test "$(uname -m)" = aarch64; fi
+      - name: Prepare Dockerfile with bundled frontend-X
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          src = Path('Dockerfile').read_text()
+          src = src.replace('ARG SINGBOX_SCHEMA_URL=', 'COPY frontend-x42.zip /opt/frontend/frontend.zip\nARG SINGBOX_SCHEMA_URL=', 1)
+          old = '    && curl -L ${FRONTEND_URL} -o frontend.zip \\\n'
+          assert src.count(old) == 1, 'unexpected frontend Dockerfile'
+          Path('Dockerfile.x42').write_text(src.replace(old, '', 1))
+          PY
+      - name: Build exact backend+frontend image (arm64)
+        run: |
+          set -euo pipefail
+          BUILD_TIME="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          docker buildx build --platform linux/arm64 --provenance=false --load -f Dockerfile.x42 \
+            --build-arg "__RW_METADATA_VERSION=$VERSION" \
+            --build-arg "__RW_METADATA_GIT_BACKEND_COMMIT=$BACKEND_COMMIT" \
+            --build-arg "__RW_METADATA_GIT_FRONTEND_COMMIT=$FRONTEND_COMMIT" \
+            --build-arg "__RW_METADATA_GIT_BRANCH=main" \
+            --build-arg "__RW_METADATA_BUILD_TIME=$BUILD_TIME" \
+            --label "org.opencontainers.image.version=$VERSION" \
+            --label "org.opencontainers.image.revision=$BACKEND_COMMIT" \
+            --label "io.remnawave.frontend.revision=$FRONTEND_COMMIT" \
+            -t "$IMAGE:$VERSION-arm64" .
+          docker run --rm --entrypoint sh "$IMAGE:$VERSION-arm64" -ec '
+            node --check dist/app.js
+            node --check dist/processors.js
+            node --check dist/scheduler.js
+            node --check dist/seed.js
+            node --check dist/cli.js
+            test -s frontend/index.html
+            test -d prisma/migrations
+            grep -Fq "enable.apply" dist/app.js
+            grep -Fq "tunnels.management." dist/app.js
+            grep -Fq "netbird" dist/app.js
+            grep -Fq "tunnels.cascade.remove.apply" dist/app.js
+            grep -Fq "bridge.remove.apply" dist/app.js
+          '
+      - name: Smoke test against fresh Postgres + Valkey
+        run: |
+          set -euo pipefail
+          trap 'docker rm -f rwx-x42-app remnawave-db rwx-x42-cache >/dev/null 2>&1 || true; docker network rm rwx-x42-net >/dev/null 2>&1 || true; docker volume rm rwx-x42-socket >/dev/null 2>&1 || true' EXIT
+          docker network create rwx-x42-net
+          docker volume create rwx-x42-socket
+          umask 077
+          pgpass=$(openssl rand -hex 20); appsecret=$(openssl rand -hex 32); metrics=$(openssl rand -hex 16)
+          printf '%s\n' "POSTGRES_USER=fixture_admin" "POSTGRES_PASSWORD=$pgpass" "POSTGRES_DB=postgres" > "$RUNNER_TEMP/pg.env"
+          docker run -d --name remnawave-db --network rwx-x42-net --env-file "$RUNNER_TEMP/pg.env" postgres:18.6
+          docker run -d --name rwx-x42-cache --network rwx-x42-net -v rwx-x42-socket:/var/run/valkey valkey/valkey:9.1.2-alpine valkey-server --save '' --appendonly no --maxmemory-policy noeviction --unixsocket /var/run/valkey/valkey.sock --unixsocketperm 777 --port 0
+          for i in {1..60}; do
+            if docker exec remnawave-db pg_isready -U fixture_admin -d postgres && docker exec rwx-x42-cache valkey-cli -s /var/run/valkey/valkey.sock ping; then break; fi
+            sleep 2
+          done
+          cat > "$RUNNER_TEMP/app.env" <<ENV2
+          DATABASE_URL=postgresql://fixture_admin:$pgpass@remnawave-db:5432/postgres?schema=public
+          DIRECT_URL=postgresql://fixture_admin:$pgpass@remnawave-db:5432/postgres?schema=public
+          APP_SECRET=$appsecret
+          FRONT_END_DOMAIN=*
+          PANEL_DOMAIN=fixture.invalid
+          SUB_PUBLIC_DOMAIN=fixture.invalid/sub
+          METRICS_USER=fixture
+          METRICS_PASS=$metrics
+          APP_PORT=3000
+          METRICS_PORT=3001
+          API_INSTANCES=1
+          WORKER_INSTANCES=1
+          REDIS_SOCKET=/var/run/valkey/valkey.sock
+          REDIS_DB=1
+          IS_TELEGRAM_NOTIFICATIONS_ENABLED=false
+          WEBHOOK_ENABLED=false
+          DISABLE_FRONTEND=false
+          TZ=UTC
+          ENV2
+          docker run -d --name rwx-x42-app --network rwx-x42-net --env-file "$RUNNER_TEMP/app.env" -v rwx-x42-socket:/var/run/valkey -p 127.0.0.1:3000:3000 -p 127.0.0.1:3001:3001 "$IMAGE:$VERSION-arm64"
+          for i in {1..150}; do
+            if [ "$(docker inspect -f '{{.State.Running}}' rwx-x42-app)" != true ]; then echo "Exited early" >&2; docker logs rwx-x42-app | tail -n 50; exit 1; fi
+            if curl -fsS --max-time 3 http://127.0.0.1:3001/health >/dev/null && curl -fsS --max-time 3 -H "x-forwarded-for: 127.0.0.1" -H "x-forwarded-proto: https" http://127.0.0.1:3000/api/auth/status >/dev/null; then break; fi
+            sleep 2
+          done
+          curl -fsS --max-time 5 http://127.0.0.1:3001/health | jq -e '.status == "ok"'
+          curl -fsS --max-time 5 -H "x-forwarded-for: 127.0.0.1" -H "x-forwarded-proto: https" http://127.0.0.1:3000/api/auth/status | jq -e '.response != null'
+          curl -fsS --max-time 5 -H "x-forwarded-for: 127.0.0.1" -H "x-forwarded-proto: https" http://127.0.0.1:3000/ -o "$RUNNER_TEMP/frontend-smoke.html"
+          grep -q '<html' "$RUNNER_TEMP/frontend-smoke.html"
+      - name: Save arm64 image
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/out"
+          test "$(docker image inspect --format '{{.Os}}/{{.Architecture}}' "$IMAGE:$VERSION-arm64")" = linux/arm64
+          docker image inspect --format '{{.Id}}' "$IMAGE:$VERSION-arm64" > "$RUNNER_TEMP/out/IMAGE_ID_ARM64.txt"
+          docker save "$IMAGE:$VERSION-arm64" | gzip -n -1 > "$RUNNER_TEMP/out/image-$VERSION-linux-arm64.tar.gz"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: image-arm64
+          path: ${{ runner.temp }}/out
+          retention-days: 7
+          if-no-files-found: error
+
+  publish:
+    needs: [build-amd64, build-arm64]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: frontend-x42
+          path: ${{ runner.temp }}/frontend
+      - uses: actions/download-artifact@v4
+        with:
+          name: image-amd64
+          path: ${{ runner.temp }}/amd64
+      - uses: actions/download-artifact@v4
+        with:
+          name: image-arm64
+          path: ${{ runner.temp }}/arm64
+      - name: Push both architectures and publish multi-arch manifest, then GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          R="$RUNNER_TEMP/release"; mkdir -p "$R"
+          cp "$RUNNER_TEMP/amd64/image-$VERSION-linux-amd64.tar.gz" "$RUNNER_TEMP/arm64/image-$VERSION-linux-arm64.tar.gz" "$RUNNER_TEMP/amd64/IMAGE_ID.txt" "$R/"
+          cp "$RUNNER_TEMP/arm64/IMAGE_ID_ARM64.txt" "$R/"
+          cp "$RUNNER_TEMP/frontend/remnawave-frontend.zip" "$R/"
+          printf 'backend-X=%s\nfrontend-X=%s\n' "$BACKEND_COMMIT" "$FRONTEND_COMMIT" > "$R/SOURCES.txt"
+          docker load -i "$R/image-$VERSION-linux-amd64.tar.gz"
+          docker load -i "$R/image-$VERSION-linux-arm64.tar.gz"
+          # docker image inspect .Id is the manifest digest under the containerd
+          # image store and the config digest under the classic store, and the
+          # amd64/arm64 builders can differ. Accept either identity recorded in
+          # the saved archive, but reject anything else.
+          rwx_archive_ids() {
+            local archive="$1" dir cfg man
+            dir="$(mktemp -d)"
+            tar -xzf "$archive" -C "$dir" index.json manifest.json
+            cfg="$(jq -r '.[0].Config' "$dir/manifest.json")"
+            cfg="sha256:${cfg##*/}"
+            man="$(jq -r '.manifests[0].digest // empty' "$dir/index.json" 2>/dev/null || true)"
+            rm -rf "$dir"
+            printf '%s %s\n' "$cfg" "$man"
+          }
+          rwx_assert_loaded() {
+            local ref="$1" archive="$2" recorded="$3" found cfg man
+            found="$(docker image inspect --format '{{.Id}}' "$ref")"
+            read -r cfg man < <(rwx_archive_ids "$archive")
+            echo "$ref loaded=$found recorded=$recorded config=$cfg manifest=${man:-none}"
+            case "$recorded" in "$cfg"|"$man") ;; *) echo "recorded image id is not in the archive" >&2; return 1 ;; esac
+            case "$found" in "$recorded"|"$cfg"|"$man") ;; *) echo "loaded image does not match the saved archive" >&2; return 1 ;; esac
+          }
+          rwx_assert_loaded "$IMAGE:$VERSION-amd64" "$R/image-$VERSION-linux-amd64.tar.gz" "$(cat "$R/IMAGE_ID.txt")"
+          rwx_assert_loaded "$IMAGE:$VERSION-arm64" "$R/image-$VERSION-linux-arm64.tar.gz" "$(cat "$R/IMAGE_ID_ARM64.txt")"
+          test "$(docker image inspect --format '{{.Os}}/{{.Architecture}}' "$IMAGE:$VERSION-amd64")" = linux/amd64
+          test "$(docker image inspect --format '{{.Os}}/{{.Architecture}}' "$IMAGE:$VERSION-arm64")" = linux/arm64
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker push "$IMAGE:$VERSION-amd64"
+          docker push "$IMAGE:$VERSION-arm64"
+          docker buildx imagetools create -t "$IMAGE:$VERSION" "$IMAGE:$VERSION-amd64" "$IMAGE:$VERSION-arm64"
+          docker buildx imagetools create -t "$IMAGE:latest" "$IMAGE:$VERSION-amd64" "$IMAGE:$VERSION-arm64"
+          manifest="$(docker buildx imagetools inspect "$IMAGE:$VERSION" --raw)"
+          printf '%s' "$manifest" | jq -e '[.manifests[] | select(.platform.os=="linux") | .platform.architecture] | sort == ["amd64","arm64"]'
+          latest="$(docker buildx imagetools inspect "$IMAGE:latest" --raw)"
+          test "$(printf '%s' "$manifest" | sha256sum | cut -d' ' -f1)" = "$(printf '%s' "$latest" | sha256sum | cut -d' ' -f1)"
+          INDEX="sha256:$(printf '%s' "$manifest" | sha256sum | cut -d' ' -f1)"
+          printf 'GHCR=%s:%s@%s\n' "$IMAGE" "$VERSION" "$INDEX" >> "$R/SOURCES.txt"
+          printf '%s' "$manifest" | jq -r '.manifests[] | select(.platform.os=="linux") | "GHCR_\(.platform.architecture)=\(.digest)"' >> "$R/SOURCES.txt"
+          docker buildx imagetools inspect "$IMAGE:$VERSION"
+          cd "$R"
+          sha256sum "image-$VERSION-linux-amd64.tar.gz" "image-$VERSION-linux-arm64.tar.gz" remnawave-frontend.zip IMAGE_ID.txt IMAGE_ID_ARM64.txt SOURCES.txt > SHA256SUMS.txt
+          cat > notes.md <<'NOTES'
+          ### Remnawave X 3.4.11-x.42 — Промежуточный узел для обратного каскада
+
+          - `backend-X`: опциональный `jumpUuid` в `tunnels.cascade.plan` и новые действия `tunnels.cascade.jump.plan` / `tunnels.cascade.jump.apply` со строгой валидацией и `confirm: true` для применения (PR #10).
+          - `frontend-X`: выбор промежуточного узла в мастере обратного каскада, результаты preflight по каждому шагу, бейдж «через: <узел>» и кнопки «Сменить промежуточный узел» / «Убрать промежуточный узел» (PR #8); исправлено дублирование сообщения «требуется вмешательство» после удаления каскада (PR #7).
+          - Логику на стороне демона выполняет `remnawave-reverse-proxy-X` 3.8.4-x.31 (PR #18): ограниченный ключ на jump-узле, полный preflight по шагам со сквозным SSH handshake, смена и снятие jump с бэкапом и откатом, заметка хоста «Каскад через: <узел>».
+          - Образ в GHCR multi-arch: linux/amd64 + linux/arm64; `latest` указывает на этот multi-arch манифест. Архив `image-3.4.11-x.42-linux-amd64.tar.gz` используется установщиком.
+          - Совместим с `remnawave-reverse-proxy-X` `3.8.4-x.31`.
+          NOTES
+          gh release create "$VERSION" \
+            "image-$VERSION-linux-amd64.tar.gz" \
+            "image-$VERSION-linux-arm64.tar.gz" \
+            remnawave-frontend.zip \
+            IMAGE_ID.txt \
+            IMAGE_ID_ARM64.txt \
+            SOURCES.txt \
+            SHA256SUMS.txt \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$BACKEND_COMMIT" \
+            --title "Remnawave X $VERSION — Промежуточный узел для обратного каскада (amd64 + arm64)" \
+            --notes-file notes.md \
+            --latest
+          gh release view "$VERSION" --repo "$GITHUB_REPOSITORY" --json url,tagName,assets
