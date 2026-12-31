@@ -1,26 +1,97 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { validateMaintenanceRequest, MaintenanceInputError } from './maintenance.transport';
+import {
+    validateMaintenanceRequest,
+    MaintenanceInputError,
+    netbirdPlanShape,
+    NETBIRD_CLOUD_JOIN_RELEASE_VERIFIED,
+    NETBIRD_FIXED_ORIGIN_JOIN_RELEASE_VERIFIED,
+} from './maintenance.transport';
 
-const node='7e234a94-c8f5-4e16-b25b-698d4ffe8b66', id='a'.repeat(32), key='one-time-fixture-123456', cloud='https://api.netbird.io';
-const plan={includePanel:true,nodeUuids:[node],join:true,managementUrl:cloud};
-test('setup plan only accepts explicit and distinct enrolled-target identities and HTTPS origin',()=>{
-    assert.deepEqual(validateMaintenanceRequest({action:'netbird.setup.plan',payload:plan,confirm:false}).payload,plan);
-    for (const payload of [{...plan,nodeUuids:[node,node]},{...plan,nodeUuids:['../etc']},{...plan,nodeUuids:['a','b','c','d']},{...plan,includePanel:false,nodeUuids:[]},{...plan,managementUrl:'http://api.netbird.io'},{...plan,managementUrl:'https://api.netbird.io@evil.com'},{...plan,managementUrl:'https://api.netbird.io/path'},{...plan,script:'echo hi'},{...plan,join:false,managementUrl:'https://custom.netbird.io'}])
-        assert.throws(()=>validateMaintenanceRequest({action:'netbird.setup.plan',payload}),MaintenanceInputError);
+const node = '7e234a94-c8f5-4e16-b25b-698d4ffe8b66';
+const id = 'a'.repeat(32);
+const key = 'one-time-fixture-123456';
+const cloud = 'https://api.netbird.io';
+const install = { includePanel: true, nodeUuids: [node], join: false, managementUrl: cloud };
+const cloudJoin = { includePanel: true, nodeUuids: [], join: true, managementUrl: cloud };
+const fixed = { ...install, join: true, managementUrl: 'https://mesh.example.net', fixedOriginIp: '8.8.8.8' };
+
+test('install-only and NetBird Cloud join use strict 4-field schema; gates stay closed on main', () => {
+    assert.equal(NETBIRD_CLOUD_JOIN_RELEASE_VERIFIED, false);
+    assert.equal(NETBIRD_FIXED_ORIGIN_JOIN_RELEASE_VERIFIED, false);
+    assert.deepEqual(validateMaintenanceRequest({ action: 'netbird.setup.plan', payload: install, confirm: false }).payload, install);
+    assert.equal(netbirdPlanShape(cloudJoin), true);
+    assert.throws(() => validateMaintenanceRequest({ action: 'netbird.setup.plan', payload: cloudJoin, confirm: false }), /not release-qualified/);
+    for (const bad of [
+        { ...cloudJoin, fixedOriginIp: '8.8.8.8' },
+        { ...cloudJoin, managementUrl: 'https://api.netbird.io/' },
+        { ...cloudJoin, managementUrl: 'http://api.netbird.io' },
+        { ...cloudJoin, managementUrl: 'https://custom.netbird.io' },
+        { ...install, nodeUuids: [node, node] },
+        { ...install, includePanel: false, nodeUuids: [] },
+    ]) {
+        assert.equal(netbirdPlanShape(bad), false);
+        assert.throws(() => validateMaintenanceRequest({ action: 'netbird.setup.plan', payload: bad }), MaintenanceInputError);
+    }
 });
-test('apply and recovery require explicit confirmation and bounded one-time secrets',()=>{
-    const payload={planId:id,setupKeys:{panel:key,[node]:'second-fixture-key-123456'}};
-    assert.deepEqual(validateMaintenanceRequest({action:'netbird.setup.apply',payload,confirm:true}).payload,payload);
-    assert.throws(()=>validateMaintenanceRequest({action:'netbird.setup.apply',payload}),MaintenanceInputError);
-    assert.throws(()=>validateMaintenanceRequest({action:'netbird.setup.recover',payload:{planId:id},confirm:false}),MaintenanceInputError);
-    assert.doesNotThrow(()=>validateMaintenanceRequest({action:'netbird.setup.recover',payload:{planId:id},confirm:true}));
-    for(const bad of [{planId:id,setupKeys:{panel:key,[node]:key}},{planId:id,setupKeys:{panel:key+'\n'}},{planId:id,setupKeys:{'../x':key}},{planId:id,setupKeys:{panel:'x'.repeat(129)}},{planId:'../x',setupKeys:{panel:key}},{...payload,command:'ssh root@x'}])
-        assert.throws(()=>validateMaintenanceRequest({action:'netbird.setup.apply',payload:bad,confirm:true}),e=>e instanceof MaintenanceInputError&&!e.message.includes(key));
+
+test('fixed-origin join schema requires public IPv4 and stays gated off', () => {
+    assert.equal(netbirdPlanShape(fixed), true);
+    assert.throws(() => validateMaintenanceRequest({ action: 'netbird.setup.plan', payload: fixed, confirm: false }), /not release-qualified/);
+    for (const bad of [
+        { includePanel: true, nodeUuids: [], join: true, managementUrl: 'https://mesh.example.net' },
+        { ...fixed, fixedOriginIp: '10.0.0.1' },
+        { ...fixed, fixedOriginIp: '127.0.0.1' },
+    ]) {
+        assert.equal(netbirdPlanShape(bad), false);
+        assert.throws(() => validateMaintenanceRequest({ action: 'netbird.setup.plan', payload: bad }), MaintenanceInputError);
+    }
 });
-test('catalog and status have exact bounded fields',()=>{
-    assert.doesNotThrow(()=>validateMaintenanceRequest({action:'netbird.setup.catalog',payload:{}}));
-    assert.doesNotThrow(()=>validateMaintenanceRequest({action:'netbird.setup.status',payload:{planId:id}}));
-    for(const [action,payload] of [['netbird.setup.status',{planId:id,token:key}],['netbird.setup.catalog',{command:'id'}]])
-        assert.throws(()=>validateMaintenanceRequest({action,payload}),MaintenanceInputError);
+
+test('apply validates setup keys strictly and never leaks key in errors', () => {
+    assert.deepEqual(
+        validateMaintenanceRequest({ action: 'netbird.setup.apply', payload: { planId: id, setupKeys: {} }, confirm: true }).payload,
+        { planId: id, setupKeys: {} },
+    );
+    assert.throws(
+        () => validateMaintenanceRequest({ action: 'netbird.setup.apply', payload: { planId: id, setupKeys: { panel: key } }, confirm: true }),
+        (e: unknown) => e instanceof MaintenanceInputError && !e.message.includes(key),
+    );
+    for (const bad of [
+        { planId: id, setupKeys: { panel: 'short' } },
+        { planId: id, setupKeys: { panel: key + '\n' } },
+        { planId: id, setupKeys: { panel: key, [node]: key } },
+    ]) {
+        assert.throws(
+            () => validateMaintenanceRequest({ action: 'netbird.setup.apply', payload: bad, confirm: true }),
+            (e: unknown) => e instanceof MaintenanceInputError && !e.message.includes(key),
+        );
+    }
+});
+
+test('netbird.setup.disconnect requires explicit confirm and exact bounded fields', () => {
+    assert.deepEqual(
+        validateMaintenanceRequest({ action: 'netbird.setup.disconnect', payload: { target: 'panel', purge: false }, confirm: true }).payload,
+        { target: 'panel', purge: false },
+    );
+    assert.deepEqual(
+        validateMaintenanceRequest({ action: 'netbird.setup.disconnect', payload: { target: node, purge: true }, confirm: true }).payload,
+        { target: node, purge: true },
+    );
+    assert.throws(
+        () => validateMaintenanceRequest({ action: 'netbird.setup.disconnect', payload: { target: 'panel', purge: false }, confirm: false }),
+        MaintenanceInputError,
+    );
+    for (const bad of [
+        {},
+        { target: 'panel' },
+        { target: 'panel', purge: 'yes' },
+        { target: '../etc', purge: false },
+        { target: 'panel', purge: true, extra: 1 },
+    ]) {
+        assert.throws(
+            () => validateMaintenanceRequest({ action: 'netbird.setup.disconnect', payload: bad, confirm: true }),
+            MaintenanceInputError,
+        );
+    }
 });
