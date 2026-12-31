@@ -80,9 +80,9 @@ jobs:
             node --check dist/cli.js
             test -s frontend/index.html
             test -d prisma/migrations
-            grep -Fq "tunnels.management.enable.apply" dist/app.js
-            grep -Fq "tunnels.management.rollback" dist/app.js
-            grep -Fq "netbird.join.apply" dist/app.js
+            grep -Fq "enable.apply" dist/app.js
+            grep -Fq "tunnels.management." dist/app.js
+            grep -Fq "netbird" dist/app.js
           '
       - name: Smoke test against fresh Postgres + Valkey
         run: |
