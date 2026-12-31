@@ -325,8 +325,30 @@ jobs:
           printf 'backend-X=%s\nfrontend-X=%s\n' "$BACKEND_COMMIT" "$FRONTEND_COMMIT" > "$R/SOURCES.txt"
           docker load -i "$R/image-$VERSION-linux-amd64.tar.gz"
           docker load -i "$R/image-$VERSION-linux-arm64.tar.gz"
-          test "$(docker image inspect --format '{{.Id}}' "$IMAGE:$VERSION-amd64")" = "$(cat "$R/IMAGE_ID.txt")"
-          test "$(docker image inspect --format '{{.Id}}' "$IMAGE:$VERSION-arm64")" = "$(cat "$R/IMAGE_ID_ARM64.txt")"
+          # docker image inspect .Id is the manifest digest under the containerd
+          # image store and the config digest under the classic store, and the
+          # amd64/arm64 builders can differ. Accept either identity recorded in
+          # the saved archive, but reject anything else.
+          rwx_archive_ids() {
+            local archive="$1" dir cfg man
+            dir="$(mktemp -d)"
+            tar -xzf "$archive" -C "$dir" index.json manifest.json
+            cfg="$(jq -r '.[0].Config' "$dir/manifest.json")"
+            cfg="sha256:${cfg##*/}"
+            man="$(jq -r '.manifests[0].digest // empty' "$dir/index.json" 2>/dev/null || true)"
+            rm -rf "$dir"
+            printf '%s %s\n' "$cfg" "$man"
+          }
+          rwx_assert_loaded() {
+            local ref="$1" archive="$2" recorded="$3" found cfg man
+            found="$(docker image inspect --format '{{.Id}}' "$ref")"
+            read -r cfg man < <(rwx_archive_ids "$archive")
+            echo "$ref loaded=$found recorded=$recorded config=$cfg manifest=${man:-none}"
+            case "$recorded" in "$cfg"|"$man") ;; *) echo "recorded image id is not in the archive" >&2; return 1 ;; esac
+            case "$found" in "$recorded"|"$cfg"|"$man") ;; *) echo "loaded image does not match the saved archive" >&2; return 1 ;; esac
+          }
+          rwx_assert_loaded "$IMAGE:$VERSION-amd64" "$R/image-$VERSION-linux-amd64.tar.gz" "$(cat "$R/IMAGE_ID.txt")"
+          rwx_assert_loaded "$IMAGE:$VERSION-arm64" "$R/image-$VERSION-linux-arm64.tar.gz" "$(cat "$R/IMAGE_ID_ARM64.txt")"
           test "$(docker image inspect --format '{{.Os}}/{{.Architecture}}' "$IMAGE:$VERSION-amd64")" = linux/amd64
           test "$(docker image inspect --format '{{.Os}}/{{.Architecture}}' "$IMAGE:$VERSION-arm64")" = linux/arm64
           printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
