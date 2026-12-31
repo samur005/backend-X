@@ -349,9 +349,11 @@ export function validateCertificateWizard(action: MaintenanceAction, p: JsonReco
 function validateWarp(action: MaintenanceAction, payload: JsonRecord): void {
     if (!WARP_ACTIONS.has(action)) return;
     const field = action === 'warp.apply' ? 'planId' : action === 'warp.recover' ? 'operationId' : 'nodeUuid';
-    const fields = action === 'warp.plan'
+    const requiredFields = action === 'warp.plan'
         ? ['nodeUuid','operation','active','autostart','watchdogMinutes','domains','inbounds'] : [field];
-    if (Object.keys(payload).length !== fields.length || Object.keys(payload).some(k => !fields.includes(k)))
+    const allowedFields = action === 'warp.plan' ? [...requiredFields, 'keepAccount'] : requiredFields;
+    const keys = Object.keys(payload);
+    if (!requiredFields.every(f => Object.hasOwn(payload, f)) || keys.some(k => !allowedFields.includes(k)))
         throw new MaintenanceInputError('Invalid WARP fields');
     if (field !== 'nodeUuid') {
         if (typeof payload[field] !== 'string' || !/^[a-f0-9]{32}$/.test(payload[field]))
@@ -361,13 +363,19 @@ function validateWarp(action: MaintenanceAction, payload: JsonRecord): void {
     if (typeof payload.nodeUuid !== 'string' || !SSH_NODE_UUID.test(payload.nodeUuid))
         throw new MaintenanceInputError('Invalid WARP node');
     if (action !== 'warp.plan') return;
-    if (typeof payload.operation !== 'string' || !['service','restart','route-add','route-update','route-remove'].includes(payload.operation) ||
+    const keepAccount = Object.hasOwn(payload, 'keepAccount') ? payload.keepAccount : false;
+    if (typeof payload.operation !== 'string' || !['service','restart','route-add','route-update','route-remove','install','uninstall'].includes(payload.operation) ||
         typeof payload.active !== 'boolean' || typeof payload.autostart !== 'boolean' ||
+        typeof keepAccount !== 'boolean' || (keepAccount && payload.operation !== 'uninstall') ||
         typeof payload.watchdogMinutes !== 'number' || ![0,5,10,15,30].includes(payload.watchdogMinutes) ||
         !Array.isArray(payload.domains) || payload.domains.length > 32 ||
         !payload.domains.every(d => typeof d === 'string' && d.length <= 253 && /^[a-z0-9.-]+$/.test(d)) ||
         !Array.isArray(payload.inbounds) || payload.inbounds.length > 64 ||
         !payload.inbounds.every(i => typeof i === 'string' && SSH_NODE_UUID.test(i)))
+        throw new MaintenanceInputError('Invalid WARP settings');
+    if (payload.operation === 'install' && payload.active !== true)
+        throw new MaintenanceInputError('Invalid WARP settings');
+    if (payload.operation === 'uninstall' && (payload.active !== false || payload.autostart !== false || payload.watchdogMinutes !== 0))
         throw new MaintenanceInputError('Invalid WARP settings');
     if ((payload.operation === 'route-add' || payload.operation === 'route-update') ? !(payload.domains.length && payload.inbounds.length) : !!(payload.domains.length || payload.inbounds.length))
         throw new MaintenanceInputError('Invalid WARP route');

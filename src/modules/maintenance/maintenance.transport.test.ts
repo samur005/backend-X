@@ -324,6 +324,21 @@ test('WARP operations are fixed, validated and explicitly confirmed', () => {
     assert.throws(()=>validateMaintenanceRequest({action:'warp.recover',payload:{operationId:planId}}),MaintenanceInputError);
     assert.equal(validateMaintenanceRequest({action:'warp.apply',payload:{planId},confirm:true}).confirm,true);
     assert.throws(()=>validateMaintenanceRequest({action:'warp.apply',payload:{planId:'../'},confirm:true}),MaintenanceInputError);
+    const installPlan = { nodeUuid, operation: 'install', active: true, autostart: true, watchdogMinutes: 5, domains: [], inbounds: [] };
+    assert.deepEqual(validateMaintenanceRequest({action:'warp.plan', payload:installPlan}).payload, installPlan);
+    const uninstallPlan = { nodeUuid, operation: 'uninstall', active: false, autostart: false, watchdogMinutes: 0, domains: [], inbounds: [], keepAccount: true };
+    assert.deepEqual(validateMaintenanceRequest({action:'warp.plan', payload:uninstallPlan}).payload, uninstallPlan);
+    for (const p of [
+        {...installPlan, active: false},
+        {...installPlan, keepAccount: true},
+        {...installPlan, domains: ['example.com'], inbounds: [nodeUuid]},
+        {...uninstallPlan, active: true},
+        {...uninstallPlan, autostart: true},
+        {...uninstallPlan, watchdogMinutes: 5},
+        {...uninstallPlan, keepAccount: 'yes'},
+        {...uninstallPlan, extra: 1},
+    ])
+        assert.throws(()=>validateMaintenanceRequest({action:'warp.plan',payload:p}),MaintenanceInputError);
 });
 
 test('subscription page and rules are scoped, fixed operations with explicit confirmation', () => {
