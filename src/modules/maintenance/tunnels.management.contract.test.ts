@@ -54,6 +54,8 @@ test('maintenance transport admits only exact management actions and rejects cal
         'tunnels.management.delete.plan',
         'tunnels.management.delete.apply',
         'tunnels.management.rollback',
+        'tunnels.management.mode.get',
+        'tunnels.management.mode.set',
     ]);
     assert.equal(validateMaintenanceRequest({ action: 'tunnels.management.catalog' }).confirm, false);
     assert.equal(validateMaintenanceRequest({ action: 'tunnels.management.status', payload: { nodeUuid: NODE_UUID } }).confirm, false);
@@ -112,4 +114,29 @@ test('management tunnel lifecycle automation actions (enable/disable/delete/chec
 
     assert.equal(validTunnelRequest('tunnels.management.rollback', { operationId: 'bad-id' }, true), false);
     assert.equal(validTunnelRequest('tunnels.management.enable.apply', { planId: 'bad-id' }, true), false);
+});
+
+test('reserve tunnel auto/manual mode actions are strictly validated', () => {
+    const NODE_UUID = '11111111-1111-4111-8111-111111111111';
+    assert.ok(MANAGEMENT_ACTIONS.includes('tunnels.management.mode.get'));
+    assert.ok(MANAGEMENT_ACTIONS.includes('tunnels.management.mode.set'));
+    assert.equal(MANAGEMENT_HOT_FAILOVER_ENABLED, false);
+
+    assert.equal(validTunnelRequest('tunnels.management.mode.get', {}, false), true);
+    assert.equal(validTunnelRequest('tunnels.management.mode.get', { nodeUuid: NODE_UUID }, false), true);
+    assert.equal(validTunnelRequest('tunnels.management.mode.get', { nodeUuid: 'bad' }, false), false);
+    assert.equal(validTunnelRequest('tunnels.management.mode.get', { mode: 'auto' }, false), false);
+
+    assert.equal(validTunnelRequest('tunnels.management.mode.set', { mode: 'auto' }, false), false);
+    assert.equal(validTunnelRequest('tunnels.management.mode.set', { mode: 'auto' }, true), true);
+    assert.equal(validTunnelRequest('tunnels.management.mode.set', { mode: 'manual' }, true), true);
+    assert.equal(validTunnelRequest('tunnels.management.mode.set', { mode: 'inherit' }, true), false);
+    assert.equal(validTunnelRequest('tunnels.management.mode.set', { mode: 'AUTO' }, true), false);
+    assert.equal(validTunnelRequest('tunnels.management.mode.set', { nodeUuid: NODE_UUID, mode: 'inherit' }, true), true);
+    assert.equal(validTunnelRequest('tunnels.management.mode.set', { nodeUuid: NODE_UUID, mode: 'auto' }, true), true);
+    assert.equal(validTunnelRequest('tunnels.management.mode.set', { nodeUuid: 'bad', mode: 'auto' }, true), false);
+    assert.equal(validTunnelRequest('tunnels.management.mode.set', { mode: 'auto', command: 'id' }, true), false);
+    assert.throws(() => validateMaintenanceRequest({ action: 'tunnels.management.mode.set', payload: { mode: 'auto' } }), MaintenanceInputError);
+    assert.equal(validateMaintenanceRequest({ action: 'tunnels.management.mode.set', payload: { mode: 'auto' }, confirm: true }).confirm, true);
+    assert.equal(validateMaintenanceRequest({ action: 'tunnels.management.mode.get', payload: {} }).action, 'tunnels.management.mode.get');
 });
