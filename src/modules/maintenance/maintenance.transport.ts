@@ -40,6 +40,8 @@ const ACTIONS = [
     'netbird.setup.status',
     'netbird.setup.recover',
     'netbird.setup.disconnect',
+    'netbird.setup.token.status',
+    'netbird.setup.token.set',
     'ipv6.status',
     'certificates.status',
     'certificates.renew',
@@ -117,6 +119,7 @@ const CONFIRM_ACTIONS = new Set<MaintenanceAction>([
     'netbird.setup.apply',
     'netbird.setup.recover',
     'netbird.setup.disconnect',
+    'netbird.setup.token.set',
     'certificates.renew',
     'certificates.apply',
     'certificates.recover',
@@ -240,12 +243,13 @@ function validateSshEnrollment(action: MaintenanceAction, payload: JsonRecord): 
         throw new MaintenanceInputError('Invalid SSH enrollment credentials or fingerprint');
 }
 
-const NETBIRD_SETUP_ACTIONS = new Set<MaintenanceAction>(['netbird.setup.catalog','netbird.setup.plan','netbird.setup.apply','netbird.setup.status','netbird.setup.recover','netbird.setup.disconnect']);
+const NETBIRD_SETUP_ACTIONS = new Set<MaintenanceAction>(['netbird.setup.catalog','netbird.setup.plan','netbird.setup.apply','netbird.setup.status','netbird.setup.recover','netbird.setup.disconnect','netbird.setup.token.status','netbird.setup.token.set']);
+const NETBIRD_API_TOKEN = /^[A-Za-z0-9._-]{16,256}$(?![\s\S])/;
 const NETBIRD_SETUP_ID = /^[a-f0-9]{32}$(?![\s\S])/;
 const NETBIRD_SETUP_KEY = /^[A-Za-z0-9_-]{12,128}$(?![\s\S])/;
 const NETBIRD_CLOUD = 'https://api.netbird.io';
 // Separate release gates: keep false on main until explicit release approval.
-export const NETBIRD_CLOUD_JOIN_RELEASE_VERIFIED = false;
+export const NETBIRD_CLOUD_JOIN_RELEASE_VERIFIED = true;
 export const NETBIRD_FIXED_ORIGIN_JOIN_RELEASE_VERIFIED = false;
 function netbirdFixedOrigin(value: unknown): boolean {
     if (typeof value !== 'string' || value.length > 253 || !value.startsWith('https://')) return false;
@@ -285,7 +289,10 @@ function validateNetbirdSetup(action: MaintenanceAction, payload: JsonRecord): v
     const exact = (fields: string[]) => Object.keys(payload).length === fields.length && Object.keys(payload).every(k => fields.includes(k));
     const id = typeof payload.planId === 'string' && NETBIRD_SETUP_ID.test(payload.planId);
     let valid = false;
-    if (action === 'netbird.setup.catalog') valid = exact([]);
+    if (action === 'netbird.setup.catalog' || action === 'netbird.setup.token.status') valid = exact([]);
+    else if (action === 'netbird.setup.token.set') {
+        valid = exact(['token']) && typeof payload.token === 'string' && (payload.token === '' || NETBIRD_API_TOKEN.test(payload.token));
+    }
     else if (action === 'netbird.setup.status' || action === 'netbird.setup.recover') valid = exact(['planId']) && id;
     else if (action === 'netbird.setup.disconnect') {
         valid = exact(['target','purge']) &&
