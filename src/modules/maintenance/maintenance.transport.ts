@@ -59,6 +59,8 @@ const ACTIONS = [
     'bridge.plan',
     'bridge.apply',
     'bridge.recover',
+    'bridge.remove.plan',
+    'bridge.remove.apply',
     'nodeinstall.catalog',
     'nodeinstall.plan',
     'nodeinstall.apply',
@@ -127,6 +129,7 @@ const CONFIRM_ACTIONS = new Set<MaintenanceAction>([
     'automation.update',
     'bridge.apply',
     'bridge.recover',
+    'bridge.remove.apply',
     'ssh.enrollment.apply',
     'nodeinstall.apply',
     'nodeinstall.recover',
@@ -156,8 +159,10 @@ const CONFIRM_ACTIONS = new Set<MaintenanceAction>([
     'tunnels.management.mode.set',
     'tunnels.cascade.apply',
     'tunnels.cascade.recover',
+    'tunnels.cascade.remove.apply',
     'tunnels.direct.apply',
     'tunnels.direct.recover',
+    'tunnels.direct.remove.apply',
 ]);
 
 // Independent release gate: the host also refuses write capabilities until
@@ -476,6 +481,13 @@ export function validateMaintenanceRequest(input: unknown): MaintenanceRequest {
     };
     if ((managementActions.has(action) || cascadeActions.has(action) || directCascadeActions.has(action)) && !validTunnelRequest(action, normalized.payload, normalized.confirm))
         throw new MaintenanceInputError('Invalid cascade request');
+    if (action === 'bridge.remove.plan') {
+        if (Object.keys(normalized.payload).length !== 1 || typeof normalized.payload.operationId !== 'string' || !/^[a-f0-9]{32}$(?![\s\S])/.test(normalized.payload.operationId))
+            throw new MaintenanceInputError('Invalid bridge remove plan request');
+    } else if (action === 'bridge.remove.apply') {
+        if (Object.keys(normalized.payload).length !== 1 || typeof normalized.payload.planId !== 'string' || !/^[a-f0-9]{32}$(?![\s\S])/.test(normalized.payload.planId))
+            throw new MaintenanceInputError('Invalid bridge remove apply request');
+    }
     validateSshEnrollment(action, normalized.payload);
     validateNetbirdSetup(action, normalized.payload);
     validateCertificateWizard(action, normalized.payload);

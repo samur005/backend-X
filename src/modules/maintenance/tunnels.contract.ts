@@ -28,10 +28,10 @@ export const MANAGEMENT_ACTIONS = [
 export const MANAGEMENT_TUNNEL_RELEASE_VERIFIED = true
 // Hot / automatic failover stays hard-disabled while assertRuntimeWriterFenceQualified() is false.
 export const MANAGEMENT_HOT_FAILOVER_ENABLED = false
-export const CASCADE_ACTIONS = ['tunnels.cascade.catalog','tunnels.cascade.plan','tunnels.cascade.apply','tunnels.cascade.status','tunnels.cascade.recover'] as const
+export const CASCADE_ACTIONS = ['tunnels.cascade.catalog','tunnels.cascade.plan','tunnels.cascade.apply','tunnels.cascade.status','tunnels.cascade.recover','tunnels.cascade.remove.plan','tunnels.cascade.remove.apply'] as const
 // Release-time code gate, not a caller or runtime environment flag.
 export const CASCADE_RELEASE_VERIFIED = true
-export const DIRECT_CASCADE_ACTIONS = ['tunnels.direct.catalog','tunnels.direct.plan','tunnels.direct.apply','tunnels.direct.status','tunnels.direct.recover'] as const
+export const DIRECT_CASCADE_ACTIONS = ['tunnels.direct.catalog','tunnels.direct.plan','tunnels.direct.apply','tunnels.direct.status','tunnels.direct.recover','tunnels.direct.remove.plan','tunnels.direct.remove.apply'] as const
 export const DIRECT_CASCADE_RELEASE_VERIFIED = true
 export const TUNNEL_ACTIONS = [
     ...MANAGEMENT.map(name => 'tunnels.management.'+name),
@@ -50,8 +50,10 @@ export const TUNNEL_CONFIRM = new Set([
     'tunnels.management.mode.set',
     'tunnels.cascade.apply',
     'tunnels.cascade.recover',
+    'tunnels.cascade.remove.apply',
     'tunnels.direct.apply',
     'tunnels.direct.recover',
+    'tunnels.direct.remove.apply',
 ])
 const UUID=/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$(?![\s\S])/
 const ID=/^[0-9a-f]{32}$(?![\s\S])/
@@ -70,7 +72,7 @@ export function validTunnelRequest(action:unknown,payload:unknown,confirm:unknow
     const exact=(fields:string[])=>Object.keys(p).length===fields.length&&fields.every(f=>Object.hasOwn(p,f))
     if(action.endsWith('.catalog'))return exact([])
     if(action.endsWith('.apply'))return exact(['planId'])&&id(p.planId)
-    if(['tunnels.management.firewall.rollback','tunnels.management.rollback','tunnels.cascade.recover','tunnels.cascade.status','tunnels.direct.recover','tunnels.direct.status'].includes(action))return exact(['operationId'])&&id(p.operationId)
+    if(['tunnels.management.firewall.rollback','tunnels.management.rollback','tunnels.cascade.recover','tunnels.cascade.status','tunnels.cascade.remove.plan','tunnels.direct.recover','tunnels.direct.status','tunnels.direct.remove.plan'].includes(action))return exact(['operationId'])&&id(p.operationId)
     if(action==='tunnels.management.mode.get')return exact([])||(exact(['nodeUuid'])&&uuid(p.nodeUuid))
     if(action==='tunnels.management.mode.set'){
         const mode=(v:unknown,allowed:string[])=>typeof v==='string'&&allowed.includes(v)
