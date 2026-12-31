@@ -39,6 +39,9 @@ const ACTIONS = [
     'netbird.setup.apply',
     'netbird.setup.status',
     'netbird.setup.recover',
+    'netbird.setup.disconnect',
+    'netbird.setup.token.status',
+    'netbird.setup.token.set',
     'ipv6.status',
     'certificates.status',
     'certificates.renew',
@@ -115,6 +118,8 @@ const CONFIRM_ACTIONS = new Set<MaintenanceAction>([
     'netbird.migrate',
     'netbird.setup.apply',
     'netbird.setup.recover',
+    'netbird.setup.disconnect',
+    'netbird.setup.token.set',
     'certificates.renew',
     'certificates.apply',
     'certificates.recover',
@@ -238,27 +243,78 @@ function validateSshEnrollment(action: MaintenanceAction, payload: JsonRecord): 
         throw new MaintenanceInputError('Invalid SSH enrollment credentials or fingerprint');
 }
 
-const NETBIRD_SETUP_ACTIONS = new Set<MaintenanceAction>(['netbird.setup.catalog','netbird.setup.plan','netbird.setup.apply','netbird.setup.status','netbird.setup.recover']);
+const NETBIRD_SETUP_ACTIONS = new Set<MaintenanceAction>(['netbird.setup.catalog','netbird.setup.plan','netbird.setup.apply','netbird.setup.status','netbird.setup.recover','netbird.setup.disconnect','netbird.setup.token.status','netbird.setup.token.set']);
+const NETBIRD_API_TOKEN = /^[A-Za-z0-9._-]{16,256}$(?![\s\S])/;
 const NETBIRD_SETUP_ID = /^[a-f0-9]{32}$(?![\s\S])/;
 const NETBIRD_SETUP_KEY = /^[A-Za-z0-9_-]{12,128}$(?![\s\S])/;
-const NETBIRD_URL = /^https:\/\/[A-Za-z0-9.-]{3,242}(?::443)?\/?$(?![\s\S])/;
+const NETBIRD_CLOUD = 'https://api.netbird.io';
+// Separate release gates: keep false on main until explicit release approval.
+export const NETBIRD_CLOUD_JOIN_RELEASE_VERIFIED = true;
+export const NETBIRD_FIXED_ORIGIN_JOIN_RELEASE_VERIFIED = false;
+function netbirdFixedOrigin(value: unknown): boolean {
+    if (typeof value !== 'string' || value.length > 253 || !value.startsWith('https://')) return false;
+    const host = value.slice(8);
+    const labels = host.split('.');
+    return labels.length >= 2 && !/^\d+$/.test(labels[labels.length - 1]) &&
+        labels.every(part => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(part)) &&
+        host !== 'netbird.io' && !host.endsWith('.netbird.io') &&
+        !['.localhost','.local','.internal','.test','.invalid','.example','.onion'].some(s => host.endsWith(s));
+}
+function netbirdFixedIpv4(value: unknown): boolean {
+    if (typeof value !== 'string' || !/^(?:0|[1-9]\d{0,2})(?:\.(?:0|[1-9]\d{0,2})){3}$(?![\s\S])/.test(value)) return false;
+    const [a,b,c,d] = value.split('.').map(Number);
+    if ([a,b,c,d].some(n => n > 255)) return false;
+    return a !== 0 && a !== 10 && a !== 127 && a < 224 &&
+        !(a === 100 && b >= 64 && b <= 127) && !(a === 169 && b === 254) &&
+        !(a === 172 && b >= 16 && b <= 31) &&
+        !(a === 192 && ((b === 0 && (c === 0 || c === 2)) || b === 168 || (b === 88 && c === 99))) &&
+        !(a === 198 && (b === 18 || b === 19 || (b === 51 && c === 100))) &&
+        !(a === 203 && b === 0 && c === 113);
+}
+export function netbirdPlanShape(payload: JsonRecord): boolean {
+    if (typeof payload.join !== 'boolean') return false;
+    const isCloud = payload.managementUrl === NETBIRD_CLOUD;
+    const fields = ['includePanel','nodeUuids','join','managementUrl', ...(payload.join && !isCloud ? ['fixedOriginIp'] : [])];
+    if (Object.keys(payload).length !== fields.length || !fields.every(k => Object.hasOwn(payload,k)) ||
+        typeof payload.includePanel !== 'boolean' || !Array.isArray(payload.nodeUuids) || payload.nodeUuids.length > 3 ||
+        (!payload.includePanel && !payload.nodeUuids.length) ||
+        !payload.nodeUuids.every(v => typeof v === 'string' && SSH_NODE_UUID.test(v)) ||
+        new Set(payload.nodeUuids.map(v => v.toLowerCase())).size !== payload.nodeUuids.length) return false;
+    if (!payload.join) return isCloud;
+    if (isCloud) return true;
+    return payload.includePanel && netbirdFixedOrigin(payload.managementUrl) && netbirdFixedIpv4(payload.fixedOriginIp);
+}
 function validateNetbirdSetup(action: MaintenanceAction, payload: JsonRecord): void {
     if (!NETBIRD_SETUP_ACTIONS.has(action)) return;
     const exact = (fields: string[]) => Object.keys(payload).length === fields.length && Object.keys(payload).every(k => fields.includes(k));
     const id = typeof payload.planId === 'string' && NETBIRD_SETUP_ID.test(payload.planId);
     let valid = false;
-    if (action === 'netbird.setup.catalog') valid = exact([]);
+    if (action === 'netbird.setup.catalog' || action === 'netbird.setup.token.status') valid = exact([]);
+    else if (action === 'netbird.setup.token.set') {
+        valid = exact(['token']) && typeof payload.token === 'string' && (payload.token === '' || NETBIRD_API_TOKEN.test(payload.token));
+    }
     else if (action === 'netbird.setup.status' || action === 'netbird.setup.recover') valid = exact(['planId']) && id;
-    else if (action === 'netbird.setup.plan') {
-        valid = exact(['includePanel','nodeUuids','join','managementUrl']) && typeof payload.includePanel === 'boolean' && typeof payload.join === 'boolean' &&
-            Array.isArray(payload.nodeUuids) && payload.nodeUuids.length <= 3 && (payload.includePanel || payload.nodeUuids.length > 0) &&
-            payload.nodeUuids.every(v => typeof v === 'string' && SSH_NODE_UUID.test(v)) && new Set(payload.nodeUuids.map(v => v.toLowerCase())).size === payload.nodeUuids.length &&
-            typeof payload.managementUrl === 'string' && NETBIRD_URL.test(payload.managementUrl) && (payload.join || payload.managementUrl === 'https://api.netbird.io');
+    else if (action === 'netbird.setup.disconnect') {
+        valid = exact(['target','purge']) &&
+            typeof payload.target === 'string' && (payload.target === 'panel' || SSH_NODE_UUID.test(payload.target)) &&
+            typeof payload.purge === 'boolean';
+    } else if (action === 'netbird.setup.plan') {
+        valid = netbirdPlanShape(payload);
+        if (valid && payload.join) {
+            if (payload.managementUrl === NETBIRD_CLOUD) {
+                if (!NETBIRD_CLOUD_JOIN_RELEASE_VERIFIED) throw new MaintenanceInputError('NetBird Cloud join is not release-qualified');
+            } else if (!NETBIRD_FIXED_ORIGIN_JOIN_RELEASE_VERIFIED) {
+                throw new MaintenanceInputError('NetBird fixed-origin join is not release-qualified');
+            }
+        }
     } else if (action === 'netbird.setup.apply') {
         const keys = payload.setupKeys;
         valid = exact(['planId','setupKeys']) && id && isRecord(keys) && Object.keys(keys).length <= 4 &&
             Object.entries(keys).every(([k,v]) => (k === 'panel' || SSH_NODE_UUID.test(k)) && typeof v === 'string' && NETBIRD_SETUP_KEY.test(v)) &&
             new Set(Object.keys(keys).map(k => k.toLowerCase())).size === Object.keys(keys).length && new Set(Object.values(keys)).size === Object.keys(keys).length;
+        if (valid && isRecord(keys) && Object.keys(keys).length !== 0 && !NETBIRD_CLOUD_JOIN_RELEASE_VERIFIED && !NETBIRD_FIXED_ORIGIN_JOIN_RELEASE_VERIFIED) {
+            throw new MaintenanceInputError('NetBird automatic join is not release-qualified');
+        }
     }
     if (!valid) throw new MaintenanceInputError('Invalid NetBird setup request');
 }
