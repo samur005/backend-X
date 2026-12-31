@@ -2,7 +2,7 @@
  * Hot/automatic management failover MUST stay disabled while
  * assertRuntimeWriterFenceQualified() remains false.
  */
-const MANAGEMENT = ['catalog','plan','apply','status','disable','firewall.plan','firewall.apply','firewall.rollback','check','enable.plan','enable.apply','disable.plan','disable.apply','delete.plan','delete.apply','rollback'] as const
+const MANAGEMENT = ['catalog','plan','apply','status','disable','firewall.plan','firewall.apply','firewall.rollback','check','enable.plan','enable.apply','disable.plan','disable.apply','delete.plan','delete.apply','rollback','mode.get','mode.set'] as const
 export const MANAGEMENT_ACTIONS = [
     'tunnels.management.catalog',
     'tunnels.management.plan',
@@ -20,6 +20,8 @@ export const MANAGEMENT_ACTIONS = [
     'tunnels.management.delete.plan',
     'tunnels.management.delete.apply',
     'tunnels.management.rollback',
+    'tunnels.management.mode.get',
+    'tunnels.management.mode.set',
 ] as const
 // Release-time code gate for ops_daemon read-only diagnostics, firewall
 // reconciliation, and operator-confirmed manual cold switch/return.
@@ -45,6 +47,7 @@ export const TUNNEL_CONFIRM = new Set([
     'tunnels.management.disable.apply',
     'tunnels.management.delete.apply',
     'tunnels.management.rollback',
+    'tunnels.management.mode.set',
     'tunnels.cascade.apply',
     'tunnels.cascade.recover',
     'tunnels.direct.apply',
@@ -68,6 +71,12 @@ export function validTunnelRequest(action:unknown,payload:unknown,confirm:unknow
     if(action.endsWith('.catalog'))return exact([])
     if(action.endsWith('.apply'))return exact(['planId'])&&id(p.planId)
     if(['tunnels.management.firewall.rollback','tunnels.management.rollback','tunnels.cascade.recover','tunnels.cascade.status','tunnels.direct.recover','tunnels.direct.status'].includes(action))return exact(['operationId'])&&id(p.operationId)
+    if(action==='tunnels.management.mode.get')return exact([])||(exact(['nodeUuid'])&&uuid(p.nodeUuid))
+    if(action==='tunnels.management.mode.set'){
+        const mode=(v:unknown,allowed:string[])=>typeof v==='string'&&allowed.includes(v)
+        if(exact(['mode']))return mode(p.mode,['auto','manual'])
+        return exact(['nodeUuid','mode'])&&uuid(p.nodeUuid)&&mode(p.mode,['auto','manual','inherit'])
+    }
     if(action.startsWith('tunnels.management.'))return exact(['nodeUuid'])&&uuid(p.nodeUuid)
     const direct=action==='tunnels.direct.plan'
     if(!direct&&action!=='tunnels.cascade.plan')return false

@@ -153,6 +153,7 @@ const CONFIRM_ACTIONS = new Set<MaintenanceAction>([
     'tunnels.management.disable.apply',
     'tunnels.management.delete.apply',
     'tunnels.management.rollback',
+    'tunnels.management.mode.set',
     'tunnels.cascade.apply',
     'tunnels.cascade.recover',
     'tunnels.direct.apply',
