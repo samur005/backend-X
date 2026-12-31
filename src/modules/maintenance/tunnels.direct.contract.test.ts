@@ -18,7 +18,7 @@ test('direct apply/recover need explicit confirmation, no caller targets',()=>{
 });
 test('qualified direct actions admit only validated plans and explicit mutations',()=>{
     assert.equal(DIRECT_CASCADE_RELEASE_VERIFIED,true);
-    assert.deepEqual([...DIRECT_CASCADE_ACTIONS],['tunnels.direct.catalog','tunnels.direct.plan','tunnels.direct.apply','tunnels.direct.status','tunnels.direct.recover']);
+    assert.deepEqual([...DIRECT_CASCADE_ACTIONS],['tunnels.direct.catalog','tunnels.direct.plan','tunnels.direct.apply','tunnels.direct.status','tunnels.direct.recover','tunnels.direct.remove.plan','tunnels.direct.remove.apply']);
     assert.equal(validateMaintenanceRequest({action:'tunnels.direct.catalog'}).confirm,false);
     assert.equal(validateMaintenanceRequest({action:'tunnels.direct.plan',payload:spec}).confirm,false);
     assert.equal(validateMaintenanceRequest({action:'tunnels.direct.status',payload:{operationId:'a'.repeat(32)}}).confirm,false);
