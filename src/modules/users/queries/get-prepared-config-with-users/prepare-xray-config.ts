@@ -11,7 +11,7 @@ export async function prepareXrayConfig(input:{profile:object;snippets:Iterable<
   for(const s of input.snippets)snippets.set(s.name,s.snippet);
   const active=new Set(Array.from(input.activeInbounds,i=>i.tag));
   config.cleanInboundClients(true);config.processCertificates();config.replaceSnippets(snippets);
-  const configHash=config.getConfigHash();config.leaveInbounds(active);
+  config.leaveInbounds(active);const configHash=config.getConfigHash();
   for await(const batch of input.users)config.includeUserBatch(batch,sets);
   for(const [tag,set] of sets)input.onInbound?.(tag,set);
   return {config:config.getConfig(),hashesPayload:{emptyConfig:configHash,inbounds:Array.from(sets.entries()).map(([tag,set])=>({usersCount:set.size,hash:set.hash64String,tag}))}};
