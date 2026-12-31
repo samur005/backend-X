@@ -1,0 +1,170 @@
+name: Release Remnawave X 3.4.11-x.39 (backend + frontend)
+on:
+  push:
+    branches: [release/3.4.11-x.39]
+    paths: ['.github/workflows/release-3.4.11-x.39.yml']
+permissions:
+  contents: write
+  packages: write
+concurrency:
+  group: rwx-release-3.4.11-x.39
+  cancel-in-progress: false
+env:
+  VERSION: 3.4.11-x.39
+  IMAGE: ghcr.io/samur005/backend-x
+  BACKEND_COMMIT: 300928e3c0ea426e02aae529a91884db6bc53aab
+  FRONTEND_COMMIT: d84320f921904dc2d44f1747cffeb78daf59d136
+jobs:
+  release:
+    if: github.repository == 'samur005/backend-X' && github.ref == 'refs/heads/release/3.4.11-x.39'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Verify commits and tag uniqueness
+        run: |
+          set -euo pipefail
+          git merge-base --is-ancestor "$BACKEND_COMMIT" HEAD
+          test -z "$(git ls-remote --tags origin "refs/tags/$VERSION")"
+          if docker buildx imagetools inspect "$IMAGE:$VERSION" >/dev/null 2>&1; then
+            echo "GHCR tag $IMAGE:$VERSION already exists!" >&2
+            exit 1
+          fi
+      - name: Build and test frontend-X
+        run: |
+          set -euo pipefail
+          git clone --quiet --no-checkout https://github.com/samur005/frontend-X.git "$RUNNER_TEMP/frontend-x"
+          git -C "$RUNNER_TEMP/frontend-x" checkout --detach "$FRONTEND_COMMIT"
+          test "$(git -C "$RUNNER_TEMP/frontend-x" rev-parse HEAD)" = "$FRONTEND_COMMIT"
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$RUNNER_TEMP/frontend-x:/src" -w /src node:24.22-trixie-slim sh -ec '
+            npm ci --no-audit --no-fund
+            node --test tests/*.test.mjs
+            npm run start:build
+          '
+          test -s "$RUNNER_TEMP/frontend-x/dist/index.html"
+          (cd "$RUNNER_TEMP/frontend-x" && zip -qr "$GITHUB_WORKSPACE/frontend-x39.zip" dist)
+          cp "$GITHUB_WORKSPACE/frontend-x39.zip" "$RUNNER_TEMP/remnawave-frontend.zip"
+      - name: Prepare Dockerfile with bundled frontend-X
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          src = Path('Dockerfile').read_text()
+          src = src.replace('ARG SINGBOX_SCHEMA_URL=', 'COPY frontend-x39.zip /opt/frontend/frontend.zip\nARG SINGBOX_SCHEMA_URL=', 1)
+          old = '    && curl -L ${FRONTEND_URL} -o frontend.zip \\\n'
+          assert src.count(old) == 1, 'unexpected frontend Dockerfile'
+          Path('Dockerfile.x39').write_text(src.replace(old, '', 1))
+          PY
+      - name: Build exact backend+frontend image (amd64)
+        run: |
+          set -euo pipefail
+          BUILD_TIME="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          docker buildx build --platform linux/amd64 --load -f Dockerfile.x39 \
+            --build-arg "__RW_METADATA_VERSION=$VERSION" \
+            --build-arg "__RW_METADATA_GIT_BACKEND_COMMIT=$BACKEND_COMMIT" \
+            --build-arg "__RW_METADATA_GIT_FRONTEND_COMMIT=$FRONTEND_COMMIT" \
+            --build-arg "__RW_METADATA_GIT_BRANCH=main" \
+            --build-arg "__RW_METADATA_BUILD_TIME=$BUILD_TIME" \
+            --label "org.opencontainers.image.version=$VERSION" \
+            --label "org.opencontainers.image.revision=$BACKEND_COMMIT" \
+            --label "io.remnawave.frontend.revision=$FRONTEND_COMMIT" \
+            -t "$IMAGE:$VERSION" .
+          docker run --rm --entrypoint sh "$IMAGE:$VERSION" -ec '
+            node --check dist/app.js
+            node --check dist/processors.js
+            node --check dist/scheduler.js
+            node --check dist/seed.js
+            node --check dist/cli.js
+            test -s frontend/index.html
+            test -d prisma/migrations
+            grep -Fq "tunnels.management.enable.apply" dist/app.js
+            grep -Fq "tunnels.management.rollback" dist/app.js
+            grep -Fq "netbird.join.apply" dist/app.js
+          '
+      - name: Smoke test against fresh Postgres + Valkey
+        run: |
+          set -euo pipefail
+          trap 'docker rm -f rwx-x39-app remnawave-db rwx-x39-cache >/dev/null 2>&1 || true; docker network rm rwx-x39-net >/dev/null 2>&1 || true; docker volume rm rwx-x39-socket >/dev/null 2>&1 || true' EXIT
+          docker network create rwx-x39-net
+          docker volume create rwx-x39-socket
+          umask 077
+          pgpass=$(openssl rand -hex 20); appsecret=$(openssl rand -hex 32); metrics=$(openssl rand -hex 16)
+          printf '%s\n' "POSTGRES_USER=fixture_admin" "POSTGRES_PASSWORD=$pgpass" "POSTGRES_DB=postgres" > "$RUNNER_TEMP/pg.env"
+          docker run -d --name remnawave-db --network rwx-x39-net --env-file "$RUNNER_TEMP/pg.env" postgres:18.6
+          docker run -d --name rwx-x39-cache --network rwx-x39-net -v rwx-x39-socket:/var/run/valkey valkey/valkey:9.1.2-alpine valkey-server --save '' --appendonly no --maxmemory-policy noeviction --unixsocket /var/run/valkey/valkey.sock --unixsocketperm 777 --port 0
+          for i in {1..60}; do
+            if docker exec remnawave-db pg_isready -U fixture_admin -d postgres && docker exec rwx-x39-cache valkey-cli -s /var/run/valkey/valkey.sock ping; then break; fi
+            sleep 2
+          done
+          cat > "$RUNNER_TEMP/app.env" <<ENV2
+          DATABASE_URL=postgresql://fixture_admin:$pgpass@remnawave-db:5432/postgres?schema=public
+          DIRECT_URL=postgresql://fixture_admin:$pgpass@remnawave-db:5432/postgres?schema=public
+          APP_SECRET=$appsecret
+          FRONT_END_DOMAIN=*
+          PANEL_DOMAIN=fixture.invalid
+          SUB_PUBLIC_DOMAIN=fixture.invalid/sub
+          METRICS_USER=fixture
+          METRICS_PASS=$metrics
+          APP_PORT=3000
+          METRICS_PORT=3001
+          API_INSTANCES=1
+          WORKER_INSTANCES=1
+          REDIS_SOCKET=/var/run/valkey/valkey.sock
+          REDIS_DB=1
+          IS_TELEGRAM_NOTIFICATIONS_ENABLED=false
+          WEBHOOK_ENABLED=false
+          DISABLE_FRONTEND=false
+          TZ=UTC
+          ENV2
+          docker run -d --name rwx-x39-app --network rwx-x39-net --env-file "$RUNNER_TEMP/app.env" -v rwx-x39-socket:/var/run/valkey -p 127.0.0.1:3000:3000 -p 127.0.0.1:3001:3001 "$IMAGE:$VERSION"
+          for i in {1..150}; do
+            if [ "$(docker inspect -f '{{.State.Running}}' rwx-x39-app)" != true ]; then echo "Exited early" >&2; docker logs rwx-x39-app | tail -n 50; exit 1; fi
+            if curl -fsS --max-time 3 http://127.0.0.1:3001/health >/dev/null && curl -fsS --max-time 3 -H "x-forwarded-for: 127.0.0.1" -H "x-forwarded-proto: https" http://127.0.0.1:3000/api/auth/status >/dev/null; then break; fi
+            sleep 2
+          done
+          curl -fsS --max-time 5 http://127.0.0.1:3001/health | jq -e '.status == "ok"'
+          curl -fsS --max-time 5 -H "x-forwarded-for: 127.0.0.1" -H "x-forwarded-proto: https" http://127.0.0.1:3000/api/auth/status | jq -e '.response != null'
+          curl -fsS --max-time 5 -H "x-forwarded-for: 127.0.0.1" -H "x-forwarded-proto: https" http://127.0.0.1:3000/ -o "$RUNNER_TEMP/frontend-smoke.html"
+          grep -q '<html' "$RUNNER_TEMP/frontend-smoke.html"
+      - name: Push to GHCR and publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/release"
+          printf '%s\n' "$(docker image inspect --format '{{.Id}}' "$IMAGE:$VERSION")" > "$RUNNER_TEMP/release/IMAGE_ID.txt"
+          printf 'backend-X=%s\nfrontend-X=%s\n' "$BACKEND_COMMIT" "$FRONTEND_COMMIT" > "$RUNNER_TEMP/release/SOURCES.txt"
+          cp "$RUNNER_TEMP/remnawave-frontend.zip" "$RUNNER_TEMP/release/remnawave-frontend.zip"
+          docker save "$IMAGE:$VERSION" | gzip -n -1 > "$RUNNER_TEMP/release/image-$VERSION-linux-amd64.tar.gz"
+          PUSHED_GHCR=false
+          if printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin && docker push "$IMAGE:$VERSION"; then
+            PUSHED_GHCR=true
+            DIGEST=$(docker inspect --format '{{index .RepoDigests 0}}' "$IMAGE:$VERSION" || true)
+            echo "Pushed $DIGEST"
+            printf 'GHCR=%s\n' "$DIGEST" >> "$RUNNER_TEMP/release/SOURCES.txt"
+          fi
+          cd "$RUNNER_TEMP/release"
+          sha256sum "image-$VERSION-linux-amd64.tar.gz" remnawave-frontend.zip IMAGE_ID.txt SOURCES.txt > SHA256SUMS.txt
+          cat > notes.md <<'NOTES'
+          ### Remnawave X 3.4.11-x.39 — Автоматизация резервного SSH-туннеля и NetBird Cloud
+
+          - `backend-X` (`300928e3`): подключены lifecycle-действия резервного SSH-туннеля (`tunnels.management.check`, `enable/disable/delete plan+apply`, `rollback`) и NetBird Cloud (`netbird.join.*`, `netbird.disconnect.*`) в maintenance transport со строгой валидацией и `confirm: true`.
+          - `frontend-X` (`d84320f9`): UI автоматизации резервного SSH-туннеля (per-node: Check, Enable, Disable, Delete, Rollback) и интерфейс подключения/отключения NetBird Cloud.
+          - Автоматический failover остаётся выключен; переключение трафика на резерв остаётся ручным.
+          - Совместим с `remnawave-reverse-proxy-X` `3.8.4-x.27`.
+          NOTES
+          gh release create "$VERSION" \
+            "image-$VERSION-linux-amd64.tar.gz" \
+            remnawave-frontend.zip \
+            IMAGE_ID.txt \
+            SOURCES.txt \
+            SHA256SUMS.txt \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$BACKEND_COMMIT" \
+            --title "Remnawave X $VERSION — Автоматизация резервного SSH-туннеля и NetBird Cloud (amd64)" \
+            --notes-file notes.md \
+            --latest
+          gh release view "$VERSION" --repo "$GITHUB_REPOSITORY" --json url,tagName,assets
