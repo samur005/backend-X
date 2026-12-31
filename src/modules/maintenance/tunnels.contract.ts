@@ -2,7 +2,7 @@
  * Hot/automatic management failover MUST stay disabled while
  * assertRuntimeWriterFenceQualified() remains false.
  */
-const MANAGEMENT = ['catalog','plan','apply','status','disable','firewall.plan','firewall.apply','firewall.rollback'] as const
+const MANAGEMENT = ['catalog','plan','apply','status','disable','firewall.plan','firewall.apply','firewall.rollback','check','enable.plan','enable.apply','disable.plan','disable.apply','delete.plan','delete.apply','rollback'] as const
 export const MANAGEMENT_ACTIONS = [
     'tunnels.management.catalog',
     'tunnels.management.plan',
@@ -12,6 +12,14 @@ export const MANAGEMENT_ACTIONS = [
     'tunnels.management.firewall.plan',
     'tunnels.management.firewall.apply',
     'tunnels.management.firewall.rollback',
+    'tunnels.management.check',
+    'tunnels.management.enable.plan',
+    'tunnels.management.enable.apply',
+    'tunnels.management.disable.plan',
+    'tunnels.management.disable.apply',
+    'tunnels.management.delete.plan',
+    'tunnels.management.delete.apply',
+    'tunnels.management.rollback',
 ] as const
 // Release-time code gate for ops_daemon read-only diagnostics, firewall
 // reconciliation, and operator-confirmed manual cold switch/return.
@@ -33,6 +41,10 @@ export const TUNNEL_CONFIRM = new Set([
     'tunnels.management.disable',
     'tunnels.management.firewall.apply',
     'tunnels.management.firewall.rollback',
+    'tunnels.management.enable.apply',
+    'tunnels.management.disable.apply',
+    'tunnels.management.delete.apply',
+    'tunnels.management.rollback',
     'tunnels.cascade.apply',
     'tunnels.cascade.recover',
     'tunnels.direct.apply',
@@ -55,7 +67,7 @@ export function validTunnelRequest(action:unknown,payload:unknown,confirm:unknow
     const exact=(fields:string[])=>Object.keys(p).length===fields.length&&fields.every(f=>Object.hasOwn(p,f))
     if(action.endsWith('.catalog'))return exact([])
     if(action.endsWith('.apply'))return exact(['planId'])&&id(p.planId)
-    if(['tunnels.management.firewall.rollback','tunnels.cascade.recover','tunnels.cascade.status','tunnels.direct.recover','tunnels.direct.status'].includes(action))return exact(['operationId'])&&id(p.operationId)
+    if(['tunnels.management.firewall.rollback','tunnels.management.rollback','tunnels.cascade.recover','tunnels.cascade.status','tunnels.direct.recover','tunnels.direct.status'].includes(action))return exact(['operationId'])&&id(p.operationId)
     if(action.startsWith('tunnels.management.'))return exact(['nodeUuid'])&&uuid(p.nodeUuid)
     const direct=action==='tunnels.direct.plan'
     if(!direct&&action!=='tunnels.cascade.plan')return false
