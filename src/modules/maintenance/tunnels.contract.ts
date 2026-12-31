@@ -28,7 +28,7 @@ export const MANAGEMENT_ACTIONS = [
 export const MANAGEMENT_TUNNEL_RELEASE_VERIFIED = true
 // Hot / automatic failover stays hard-disabled while assertRuntimeWriterFenceQualified() is false.
 export const MANAGEMENT_HOT_FAILOVER_ENABLED = false
-export const CASCADE_ACTIONS = ['tunnels.cascade.catalog','tunnels.cascade.plan','tunnels.cascade.apply','tunnels.cascade.status','tunnels.cascade.recover','tunnels.cascade.remove.plan','tunnels.cascade.remove.apply'] as const
+export const CASCADE_ACTIONS = ['tunnels.cascade.catalog','tunnels.cascade.plan','tunnels.cascade.apply','tunnels.cascade.status','tunnels.cascade.recover','tunnels.cascade.remove.plan','tunnels.cascade.remove.apply','tunnels.cascade.jump.plan','tunnels.cascade.jump.apply'] as const
 // Release-time code gate, not a caller or runtime environment flag.
 export const CASCADE_RELEASE_VERIFIED = true
 export const DIRECT_CASCADE_ACTIONS = ['tunnels.direct.catalog','tunnels.direct.plan','tunnels.direct.apply','tunnels.direct.status','tunnels.direct.recover','tunnels.direct.remove.plan','tunnels.direct.remove.apply'] as const
@@ -51,6 +51,7 @@ export const TUNNEL_CONFIRM = new Set([
     'tunnels.cascade.apply',
     'tunnels.cascade.recover',
     'tunnels.cascade.remove.apply',
+    'tunnels.cascade.jump.apply',
     'tunnels.direct.apply',
     'tunnels.direct.recover',
     'tunnels.direct.remove.apply',
@@ -59,6 +60,7 @@ const UUID=/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$(?![\s\S])/
 const ID=/^[0-9a-f]{32}$(?![\s\S])/
 const uuid=(v:unknown):v is string=>typeof v==='string'&&UUID.test(v)
 const id=(v:unknown):v is string=>typeof v==='string'&&ID.test(v)
+const jumpTarget=(v:unknown):boolean=>v===null||v==='panel'||uuid(v)
 const port=(v:unknown):v is number=>typeof v==='number'&&Number.isInteger(v)&&v>=1024&&v<=65535&&v!==2222
 type RecordValue=Record<string,unknown>
 /** Return only parsed, schema-conforming requests. No caller-supplied route
@@ -72,6 +74,7 @@ export function validTunnelRequest(action:unknown,payload:unknown,confirm:unknow
     const exact=(fields:string[])=>Object.keys(p).length===fields.length&&fields.every(f=>Object.hasOwn(p,f))
     if(action.endsWith('.catalog'))return exact([])
     if(action.endsWith('.apply'))return exact(['planId'])&&id(p.planId)
+    if(action==='tunnels.cascade.jump.plan')return exact(['operationId','jumpUuid'])&&id(p.operationId)&&jumpTarget(p.jumpUuid)
     if(['tunnels.management.firewall.rollback','tunnels.management.rollback','tunnels.cascade.recover','tunnels.cascade.status','tunnels.cascade.remove.plan','tunnels.direct.recover','tunnels.direct.status','tunnels.direct.remove.plan'].includes(action))return exact(['operationId'])&&id(p.operationId)
     if(action==='tunnels.management.mode.get')return exact([])||(exact(['nodeUuid'])&&uuid(p.nodeUuid))
     if(action==='tunnels.management.mode.set'){
@@ -83,8 +86,11 @@ export function validTunnelRequest(action:unknown,payload:unknown,confirm:unknow
     const direct=action==='tunnels.direct.plan'
     if(!direct&&action!=='tunnels.cascade.plan')return false
     const fields=['entryUuid','exitUuid','sourceHostUuid','clientPort','bridgePort','mode','remark','squadUuids']
-    if(!exact(direct?[...fields,'exitSourceHostUuid']:[...fields,'tunnelPort','sshPort']))return false
+    const expected=direct?[...fields,'exitSourceHostUuid']:[...fields,'tunnelPort','sshPort']
+    const hasJump=!direct&&Object.hasOwn(p,'jumpUuid')
+    if(!exact(hasJump?[...expected,'jumpUuid']:expected))return false
     if(!uuid(p.entryUuid)||!uuid(p.exitUuid)||p.entryUuid===p.exitUuid||!uuid(p.sourceHostUuid)||p.mode!==(direct?'direct':'reverse'))return false
+    if(hasJump&&(!jumpTarget(p.jumpUuid)||p.jumpUuid===p.entryUuid||p.jumpUuid===p.exitUuid))return false
     if(direct&&(!uuid(p.exitSourceHostUuid)||p.sourceHostUuid===p.exitSourceHostUuid))return false
     const ports=direct?[p.clientPort,p.bridgePort]:[p.clientPort,p.bridgePort,p.tunnelPort,p.sshPort]
     if(!ports.every(port)||(!direct&&new Set(ports).size!==4))return false

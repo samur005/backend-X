@@ -160,6 +160,7 @@ const CONFIRM_ACTIONS = new Set<MaintenanceAction>([
     'tunnels.cascade.apply',
     'tunnels.cascade.recover',
     'tunnels.cascade.remove.apply',
+    'tunnels.cascade.jump.apply',
     'tunnels.direct.apply',
     'tunnels.direct.recover',
     'tunnels.direct.remove.apply',
