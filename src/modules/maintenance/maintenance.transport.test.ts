@@ -446,3 +446,49 @@ test('qualified reverse cascade gate admits only explicit actions and validated 
     }
     assert.throws(() => validateMaintenanceRequest({ action: 'tunnels.cascade.plan', payload: { ...spec, sshCommand: 'not permitted' } }), MaintenanceInputError);
 });
+
+test('4G CDN maintenance actions enforce allowlist, validation and confirmation', () => {
+    const validPlan = {
+        nodeUuid: '842ad0f5-0f54-402b-b98e-d673b524cf90',
+        profileUuid: 'befddf29-4402-49db-bc28-0c456b07cb2e',
+        countryLabel: '🇫🇮 Финляндия',
+        cdnDomain: 'top3761830152.mwscdn.ru',
+        originPort: 2053,
+        path: '/static/media/live/segment0.ts',
+        squadUuids: ['85d0d66c-4976-4cd9-b308-9387c2d73b38'],
+    };
+    assert.equal(validateMaintenanceRequest({ action: 'cdn4g.catalog' }).confirm, false);
+    assert.equal(validateMaintenanceRequest({ action: 'cdn4g.status' }).confirm, false);
+    assert.deepEqual(validateMaintenanceRequest({ action: 'cdn4g.plan', payload: validPlan }).payload, validPlan);
+    assert.deepEqual(
+        validateMaintenanceRequest({ action: 'cdn4g.plan', payload: { ...validPlan, tag: 'Finland-CDN-XHTTP', remark: '🇫🇮 Финляндия 4G' } }).payload.tag,
+        'Finland-CDN-XHTTP',
+    );
+    assert.equal(
+        validateMaintenanceRequest({ action: 'cdn4g.remove.plan', payload: { operationId: 'a'.repeat(32) } }).confirm,
+        false,
+    );
+
+    for (const [action, payload] of [
+        ['cdn4g.apply', { planId: 'a'.repeat(32) }],
+        ['cdn4g.recover', { operationId: 'b'.repeat(32) }],
+        ['cdn4g.remove.apply', { planId: 'c'.repeat(32) }],
+    ] as const) {
+        assert.throws(() => validateMaintenanceRequest({ action, payload }), MaintenanceInputError);
+        assert.equal(validateMaintenanceRequest({ action, payload, confirm: true }).confirm, true);
+    }
+
+    // Reject bad domains, paths, ports, empty squads, extra fields
+    for (const bad of [
+        { ...validPlan, cdnDomain: '127.0.0.1' },
+        { ...validPlan, cdnDomain: 'evil.local' },
+        { ...validPlan, path: '/static/../etc/passwd' },
+        { ...validPlan, path: 'no-leading-slash' },
+        { ...validPlan, originPort: 443 },
+        { ...validPlan, squadUuids: [] },
+        { ...validPlan, extra: 'nope' },
+    ]) {
+        assert.throws(() => validateMaintenanceRequest({ action: 'cdn4g.plan', payload: bad }), MaintenanceInputError);
+    }
+    assert.throws(() => validateMaintenanceRequest({ action: 'cdn4g.shell', confirm: true }), MaintenanceInputError);
+});

@@ -91,6 +91,13 @@ const ACTIONS = [
     'telegram.proxy.stop',
     'telegram.proxy.remove',
     'telegram.proxy.test',
+    'cdn4g.catalog',
+    'cdn4g.plan',
+    'cdn4g.apply',
+    'cdn4g.status',
+    'cdn4g.recover',
+    'cdn4g.remove.plan',
+    'cdn4g.remove.apply',
     ...MANAGEMENT_ACTIONS,
     ...CASCADE_ACTIONS,
     ...DIRECT_CASCADE_ACTIONS,
@@ -164,6 +171,9 @@ const CONFIRM_ACTIONS = new Set<MaintenanceAction>([
     'tunnels.direct.apply',
     'tunnels.direct.recover',
     'tunnels.direct.remove.apply',
+    'cdn4g.apply',
+    'cdn4g.recover',
+    'cdn4g.remove.apply',
 ]);
 
 // Independent release gate: the host also refuses write capabilities until
@@ -381,6 +391,73 @@ function validateWarp(action: MaintenanceAction, payload: JsonRecord): void {
         throw new MaintenanceInputError('Invalid WARP route');
 }
 
+
+const CDN4G_ACTIONS = new Set<MaintenanceAction>([
+    'cdn4g.catalog',
+    'cdn4g.plan',
+    'cdn4g.apply',
+    'cdn4g.status',
+    'cdn4g.recover',
+    'cdn4g.remove.plan',
+    'cdn4g.remove.apply',
+]);
+const CDN4G_OP_ID = /^[a-f0-9]{32}$(?![\s\S])/;
+const CDN4G_TAG = /^[A-Za-z0-9][A-Za-z0-9_.-]{1,62}$(?![\s\S])/;
+const CDN4G_PATH = /^\/[A-Za-z0-9/_.-]{1,126}$(?![\s\S])/;
+
+function isValidCdnFqdn(value: unknown): boolean {
+    if (typeof value !== 'string' || value.length < 3 || value.length > 253) return false;
+    const name = value.toLowerCase();
+    if (!name.includes('.') || /^[0-9.]+$/.test(name)) return false;
+    if (['.localhost', '.local', '.internal', '.test', '.invalid', '.example', '.onion'].some(s => name.endsWith(s))) return false;
+    const parts = name.split('.');
+    return /[a-z]/.test(parts[parts.length - 1]) && parts.every(p => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(p));
+}
+
+function validateCdn4g(action: MaintenanceAction, payload: JsonRecord): void {
+    if (!CDN4G_ACTIONS.has(action)) return;
+    const keys = Object.keys(payload);
+    const exact = (fields: string[]) => keys.length === fields.length && fields.every(f => Object.hasOwn(payload, f));
+    if (action === 'cdn4g.catalog' || action === 'cdn4g.status') {
+        if (!exact([])) throw new MaintenanceInputError('Invalid 4G CDN request');
+        return;
+    }
+    if (action === 'cdn4g.apply' || action === 'cdn4g.remove.apply') {
+        if (!exact(['planId']) || typeof payload.planId !== 'string' || !CDN4G_OP_ID.test(payload.planId))
+            throw new MaintenanceInputError('Invalid 4G CDN planId');
+        return;
+    }
+    if (action === 'cdn4g.recover' || action === 'cdn4g.remove.plan') {
+        if (!exact(['operationId']) || typeof payload.operationId !== 'string' || !CDN4G_OP_ID.test(payload.operationId))
+            throw new MaintenanceInputError('Invalid 4G CDN operationId');
+        return;
+    }
+    // cdn4g.plan
+    const required = ['nodeUuid', 'profileUuid', 'countryLabel', 'cdnDomain', 'originPort', 'path', 'squadUuids'];
+    const allowed = new Set([...required, 'tag', 'remark']);
+    if (!required.every(f => Object.hasOwn(payload, f)) || keys.some(k => !allowed.has(k)))
+        throw new MaintenanceInputError('Invalid 4G CDN plan fields');
+    if (typeof payload.nodeUuid !== 'string' || !SSH_NODE_UUID.test(payload.nodeUuid) ||
+        typeof payload.profileUuid !== 'string' || !SSH_NODE_UUID.test(payload.profileUuid))
+        throw new MaintenanceInputError('Invalid 4G CDN node or profile UUID');
+    if (typeof payload.countryLabel !== 'string' || !payload.countryLabel.trim() || payload.countryLabel.trim().length > 60)
+        throw new MaintenanceInputError('Invalid 4G CDN countryLabel');
+    if (!isValidCdnFqdn(payload.cdnDomain))
+        throw new MaintenanceInputError('Invalid 4G CDN domain');
+    if (typeof payload.originPort !== 'number' || !Number.isInteger(payload.originPort) || payload.originPort < 1024 || payload.originPort > 65535)
+        throw new MaintenanceInputError('Invalid 4G CDN originPort');
+    if (typeof payload.path !== 'string' || !CDN4G_PATH.test(payload.path) || payload.path.includes('..') || payload.path.includes('//'))
+        throw new MaintenanceInputError('Invalid 4G CDN path');
+    if (!Array.isArray(payload.squadUuids) || payload.squadUuids.length === 0 || payload.squadUuids.length > 32 ||
+        !payload.squadUuids.every(s => typeof s === 'string' && SSH_NODE_UUID.test(s)) ||
+        new Set(payload.squadUuids.map(s => s.toLowerCase())).size !== payload.squadUuids.length)
+        throw new MaintenanceInputError('Invalid 4G CDN squadUuids');
+    if (Object.hasOwn(payload, 'tag') && payload.tag !== '' && (typeof payload.tag !== 'string' || !CDN4G_TAG.test(payload.tag)))
+        throw new MaintenanceInputError('Invalid 4G CDN tag');
+    if (Object.hasOwn(payload, 'remark') && payload.remark !== '' && (typeof payload.remark !== 'string' || payload.remark.trim().length > 80))
+        throw new MaintenanceInputError('Invalid 4G CDN remark');
+}
+
 const SUBSCRIPTION_OPERATION_ID = /^[a-f0-9]{32}$(?![\s\S])/;
 const SUBSCRIPTION_LEGACY_BACKUP = /^rules-\d{8}-\d{6}\.json$(?![\s\S])/;
 function validateSubscriptionOperation(action: MaintenanceAction, p: JsonRecord): void {
@@ -501,6 +578,7 @@ export function validateMaintenanceRequest(input: unknown): MaintenanceRequest {
     validateNetbirdSetup(action, normalized.payload);
     validateCertificateWizard(action, normalized.payload);
     validateWarp(action, normalized.payload);
+    validateCdn4g(action, normalized.payload);
     validateSubscriptionOperation(action, normalized.payload);
     validateRestorePayload(action, normalized.payload);
     if ((action === 'backup.restore.cache.apply' || action === 'backup.restore.cache.recover') && !CACHE_MIGRATION_TRANSPORT_WRITES_ENABLED)
