@@ -434,7 +434,7 @@ function validateCdn4g(action: MaintenanceAction, payload: JsonRecord): void {
     }
     // cdn4g.plan
     const required = ['nodeUuid', 'profileUuid', 'countryLabel', 'cdnDomain', 'originPort', 'path', 'squadUuids'];
-    const allowed = new Set([...required, 'tag', 'remark']);
+    const allowed = new Set([...required, 'tag', 'remark', 'nginxTarget']);
     if (!required.every(f => Object.hasOwn(payload, f)) || keys.some(k => !allowed.has(k)))
         throw new MaintenanceInputError('Invalid CDN xHTTP plan fields');
     if (typeof payload.nodeUuid !== 'string' || !SSH_NODE_UUID.test(payload.nodeUuid) ||
@@ -454,6 +454,8 @@ function validateCdn4g(action: MaintenanceAction, payload: JsonRecord): void {
         throw new MaintenanceInputError('Invalid CDN xHTTP squadUuids');
     if (Object.hasOwn(payload, 'tag') && payload.tag !== '' && (typeof payload.tag !== 'string' || !CDN4G_TAG.test(payload.tag)))
         throw new MaintenanceInputError('Invalid CDN xHTTP tag');
+    if (Object.hasOwn(payload, 'nginxTarget') && payload.nginxTarget !== '' && (typeof payload.nginxTarget !== 'string' || !/^(?:dedicated|srv:[a-f0-9]{12})$/.test(payload.nginxTarget)))
+        throw new MaintenanceInputError('Invalid CDN xHTTP nginxTarget');
     if (Object.hasOwn(payload, 'remark') && payload.remark !== '' && (typeof payload.remark !== 'string' || payload.remark.trim().length > 80))
         throw new MaintenanceInputError('Invalid CDN xHTTP remark');
 }
