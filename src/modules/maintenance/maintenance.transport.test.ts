@@ -492,3 +492,60 @@ test('CDN xHTTP maintenance actions enforce allowlist, validation and confirmati
     }
     assert.throws(() => validateMaintenanceRequest({ action: 'cdn4g.shell', confirm: true }), MaintenanceInputError);
 });
+
+test('Full-cycle Xray inbound template actions enforce allowlist, validation and confirmation', () => {
+    const basePlan = {
+        templateId: 'vless-tcp-reality',
+        profileUuid: 'befddf29-4402-49db-bc28-0c456b07cb2e',
+        nodeUuids: ['842ad0f5-0f54-402b-b98e-d673b524cf90'],
+        squadUuids: ['85d0d66c-4976-4cd9-b308-9387c2d73b38'],
+        port: 443,
+        realityTarget: 'www.google.com:443',
+        serverNames: ['www.google.com'],
+        shortIds: ['a1b2c3d4'],
+    };
+    assert.equal(validateMaintenanceRequest({ action: 'inboundtemplate.catalog' }).confirm, false);
+    assert.equal(validateMaintenanceRequest({ action: 'inboundtemplate.status' }).confirm, false);
+    assert.equal(
+        validateMaintenanceRequest({
+            action: 'inboundtemplate.inspect',
+            payload: { nodeUuid: '842ad0f5-0f54-402b-b98e-d673b524cf90' },
+        }).confirm,
+        false,
+    );
+    assert.deepEqual(validateMaintenanceRequest({ action: 'inboundtemplate.plan', payload: basePlan }).payload, basePlan);
+
+    for (const templateId of [
+        'vless-tcp-reality', 'vless-xhttp-reality', 'vless-tcp-tls', 'vless-ws', 'vless-grpc',
+        'vless-xhttp', 'vless-httpupgrade', 'trojan-tcp-tls', 'trojan-reality', 'trojan-ws',
+        'shadowsocks-2022', 'shadowsocks-classic', 'hysteria2',
+    ]) {
+        assert.equal(
+            validateMaintenanceRequest({
+                action: 'inboundtemplate.plan',
+                payload: { ...basePlan, templateId },
+            }).payload.templateId,
+            templateId,
+        );
+    }
+
+    for (const [action, payload] of [
+        ['inboundtemplate.apply', { planId: 'a'.repeat(32) }],
+        ['inboundtemplate.recover', { operationId: 'b'.repeat(32) }],
+        ['inboundtemplate.remove.apply', { planId: 'c'.repeat(32) }],
+    ] as const) {
+        assert.throws(() => validateMaintenanceRequest({ action, payload }), MaintenanceInputError);
+        assert.equal(validateMaintenanceRequest({ action, payload, confirm: true }).confirm, true);
+    }
+
+    for (const bad of [
+        { ...basePlan, templateId: 'invalid-tpl' },
+        { ...basePlan, port: 0 },
+        { ...basePlan, certificateFile: '/etc/letsencrypt/../shadow' },
+        { ...basePlan, path: '/bad//path' },
+        { ...basePlan, extraField: 'nope' },
+        { ...basePlan, squadUuids: [] },
+    ]) {
+        assert.throws(() => validateMaintenanceRequest({ action: 'inboundtemplate.plan', payload: bad }), MaintenanceInputError);
+    }
+});
