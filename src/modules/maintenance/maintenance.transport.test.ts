@@ -447,7 +447,7 @@ test('qualified reverse cascade gate admits only explicit actions and validated 
     assert.throws(() => validateMaintenanceRequest({ action: 'tunnels.cascade.plan', payload: { ...spec, sshCommand: 'not permitted' } }), MaintenanceInputError);
 });
 
-test('4G CDN maintenance actions enforce allowlist, validation and confirmation', () => {
+test('CDN xHTTP maintenance actions enforce allowlist, validation and confirmation', () => {
     const validPlan = {
         nodeUuid: '842ad0f5-0f54-402b-b98e-d673b524cf90',
         profileUuid: 'befddf29-4402-49db-bc28-0c456b07cb2e',
