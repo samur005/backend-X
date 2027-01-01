@@ -419,43 +419,43 @@ function validateCdn4g(action: MaintenanceAction, payload: JsonRecord): void {
     const keys = Object.keys(payload);
     const exact = (fields: string[]) => keys.length === fields.length && fields.every(f => Object.hasOwn(payload, f));
     if (action === 'cdn4g.catalog' || action === 'cdn4g.status') {
-        if (!exact([])) throw new MaintenanceInputError('Invalid 4G CDN request');
+        if (!exact([])) throw new MaintenanceInputError('Invalid CDN xHTTP request');
         return;
     }
     if (action === 'cdn4g.apply' || action === 'cdn4g.remove.apply') {
         if (!exact(['planId']) || typeof payload.planId !== 'string' || !CDN4G_OP_ID.test(payload.planId))
-            throw new MaintenanceInputError('Invalid 4G CDN planId');
+            throw new MaintenanceInputError('Invalid CDN xHTTP planId');
         return;
     }
     if (action === 'cdn4g.recover' || action === 'cdn4g.remove.plan') {
         if (!exact(['operationId']) || typeof payload.operationId !== 'string' || !CDN4G_OP_ID.test(payload.operationId))
-            throw new MaintenanceInputError('Invalid 4G CDN operationId');
+            throw new MaintenanceInputError('Invalid CDN xHTTP operationId');
         return;
     }
     // cdn4g.plan
     const required = ['nodeUuid', 'profileUuid', 'countryLabel', 'cdnDomain', 'originPort', 'path', 'squadUuids'];
     const allowed = new Set([...required, 'tag', 'remark']);
     if (!required.every(f => Object.hasOwn(payload, f)) || keys.some(k => !allowed.has(k)))
-        throw new MaintenanceInputError('Invalid 4G CDN plan fields');
+        throw new MaintenanceInputError('Invalid CDN xHTTP plan fields');
     if (typeof payload.nodeUuid !== 'string' || !SSH_NODE_UUID.test(payload.nodeUuid) ||
         typeof payload.profileUuid !== 'string' || !SSH_NODE_UUID.test(payload.profileUuid))
-        throw new MaintenanceInputError('Invalid 4G CDN node or profile UUID');
+        throw new MaintenanceInputError('Invalid CDN xHTTP node or profile UUID');
     if (typeof payload.countryLabel !== 'string' || !payload.countryLabel.trim() || payload.countryLabel.trim().length > 60)
-        throw new MaintenanceInputError('Invalid 4G CDN countryLabel');
+        throw new MaintenanceInputError('Invalid CDN xHTTP countryLabel');
     if (!isValidCdnFqdn(payload.cdnDomain))
-        throw new MaintenanceInputError('Invalid 4G CDN domain');
+        throw new MaintenanceInputError('Invalid CDN xHTTP domain');
     if (typeof payload.originPort !== 'number' || !Number.isInteger(payload.originPort) || payload.originPort < 1024 || payload.originPort > 65535)
-        throw new MaintenanceInputError('Invalid 4G CDN originPort');
+        throw new MaintenanceInputError('Invalid CDN xHTTP originPort');
     if (typeof payload.path !== 'string' || !CDN4G_PATH.test(payload.path) || payload.path.includes('..') || payload.path.includes('//'))
-        throw new MaintenanceInputError('Invalid 4G CDN path');
+        throw new MaintenanceInputError('Invalid CDN xHTTP path');
     if (!Array.isArray(payload.squadUuids) || payload.squadUuids.length === 0 || payload.squadUuids.length > 32 ||
         !payload.squadUuids.every(s => typeof s === 'string' && SSH_NODE_UUID.test(s)) ||
         new Set(payload.squadUuids.map(s => s.toLowerCase())).size !== payload.squadUuids.length)
-        throw new MaintenanceInputError('Invalid 4G CDN squadUuids');
+        throw new MaintenanceInputError('Invalid CDN xHTTP squadUuids');
     if (Object.hasOwn(payload, 'tag') && payload.tag !== '' && (typeof payload.tag !== 'string' || !CDN4G_TAG.test(payload.tag)))
-        throw new MaintenanceInputError('Invalid 4G CDN tag');
+        throw new MaintenanceInputError('Invalid CDN xHTTP tag');
     if (Object.hasOwn(payload, 'remark') && payload.remark !== '' && (typeof payload.remark !== 'string' || payload.remark.trim().length > 80))
-        throw new MaintenanceInputError('Invalid 4G CDN remark');
+        throw new MaintenanceInputError('Invalid CDN xHTTP remark');
 }
 
 const SUBSCRIPTION_OPERATION_ID = /^[a-f0-9]{32}$(?![\s\S])/;
