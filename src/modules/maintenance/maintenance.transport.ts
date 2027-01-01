@@ -98,6 +98,14 @@ const ACTIONS = [
     'cdn4g.recover',
     'cdn4g.remove.plan',
     'cdn4g.remove.apply',
+    'inboundtemplate.catalog',
+    'inboundtemplate.inspect',
+    'inboundtemplate.plan',
+    'inboundtemplate.apply',
+    'inboundtemplate.status',
+    'inboundtemplate.recover',
+    'inboundtemplate.remove.plan',
+    'inboundtemplate.remove.apply',
     ...MANAGEMENT_ACTIONS,
     ...CASCADE_ACTIONS,
     ...DIRECT_CASCADE_ACTIONS,
@@ -174,6 +182,9 @@ const CONFIRM_ACTIONS = new Set<MaintenanceAction>([
     'cdn4g.apply',
     'cdn4g.recover',
     'cdn4g.remove.apply',
+    'inboundtemplate.apply',
+    'inboundtemplate.recover',
+    'inboundtemplate.remove.apply',
 ]);
 
 // Independent release gate: the host also refuses write capabilities until
@@ -460,6 +471,191 @@ function validateCdn4g(action: MaintenanceAction, payload: JsonRecord): void {
         throw new MaintenanceInputError('Invalid CDN xHTTP remark');
 }
 
+
+const INBOUND_TEMPLATE_IDS = new Set([
+    'vless-tcp-reality',
+    'vless-xhttp-reality',
+    'vless-tcp-tls',
+    'vless-ws',
+    'vless-grpc',
+    'vless-xhttp',
+    'vless-httpupgrade',
+    'trojan-tcp-tls',
+    'trojan-reality',
+    'trojan-ws',
+    'shadowsocks-2022',
+    'shadowsocks-classic',
+    'hysteria2',
+]);
+const INBOUND_TEMPLATE_ACTIONS = new Set<MaintenanceAction>([
+    'inboundtemplate.catalog',
+    'inboundtemplate.inspect',
+    'inboundtemplate.plan',
+    'inboundtemplate.apply',
+    'inboundtemplate.status',
+    'inboundtemplate.recover',
+    'inboundtemplate.remove.plan',
+    'inboundtemplate.remove.apply',
+]);
+const INBOUND_TEMPLATE_PLAN_KEYS = new Set([
+    'templateId',
+    'profileUuid',
+    'nodeUuids',
+    'nodeUuid',
+    'squadUuids',
+    'port',
+    'listen',
+    'tag',
+    'remark',
+    'domain',
+    'realityTarget',
+    'serverNames',
+    'realityPrivateKey',
+    'shortIds',
+    'certificateFile',
+    'keyFile',
+    'path',
+    'xhttpMode',
+    'hostHeader',
+    'grpcServiceName',
+    'ss2022Password',
+    'ssClassicMethod',
+    'fingerprint',
+    'alpn',
+]);
+const INBOUND_TEMPLATE_ID32 = /^[a-f0-9]{32}$(?![\s\S])/;
+const INBOUND_TEMPLATE_TAG = /^[A-Za-z0-9][A-Za-z0-9_.-]{1,62}$(?![\s\S])/;
+const INBOUND_TEMPLATE_DOMAIN = /^(?=.{1,253}$)(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,63}$(?![\s\S])/;
+const INBOUND_TEMPLATE_PATH = /^\/[A-Za-z0-9/_.-]{0,126}$(?![\s\S])/;
+const INBOUND_TEMPLATE_GRPC = /^[A-Za-z0-9_.-]{1,64}$(?![\s\S])/;
+const INBOUND_TEMPLATE_CERT = /^\/(?:etc|var|opt|root)\/[A-Za-z0-9_./-]{1,240}$(?![\s\S])/;
+const INBOUND_TEMPLATE_HOST_PORT = /^[A-Za-z0-9.-]{1,253}:[0-9]{1,5}$(?![\s\S])/;
+const INBOUND_TEMPLATE_SHORT_ID = /^[0-9a-fA-F]{0,16}$(?![\s\S])/;
+const INBOUND_TEMPLATE_SS_METHODS = new Set(['chacha20-ietf-poly1305', 'aes-256-gcm', 'aes-128-gcm']);
+const INBOUND_TEMPLATE_XHTTP_MODES = new Set(['auto', 'packet-up', 'stream-up', 'stream-one']);
+const INBOUND_TEMPLATE_FINGERPRINTS = new Set(['chrome', 'firefox', 'safari', 'ios', 'android', 'edge', '360', 'qq', 'random', 'randomized']);
+const INBOUND_TEMPLATE_ALPNS = new Set(['h3', 'h2', 'http/1.1', 'h2,http/1.1', 'h3,h2,http/1.1', 'h3,h2']);
+const INBOUND_TEMPLATE_LISTENS = new Set(['0.0.0.0', '127.0.0.1', '::']);
+
+function validateInboundTemplate(action: MaintenanceAction, payload: JsonRecord): void {
+    if (!INBOUND_TEMPLATE_ACTIONS.has(action)) return;
+    const keys = Object.keys(payload);
+    if (action === 'inboundtemplate.catalog' || action === 'inboundtemplate.status') {
+        if (keys.length > 0) throw new MaintenanceInputError('Invalid inbound template payload');
+        return;
+    }
+    if (action === 'inboundtemplate.inspect') {
+        if (keys.length !== 1 || typeof payload.nodeUuid !== 'string' || !SSH_NODE_UUID.test(payload.nodeUuid))
+            throw new MaintenanceInputError('Invalid inbound template nodeUuid');
+        return;
+    }
+    if (action === 'inboundtemplate.apply' || action === 'inboundtemplate.remove.apply') {
+        if (keys.length !== 1 || typeof payload.planId !== 'string' || !INBOUND_TEMPLATE_ID32.test(payload.planId))
+            throw new MaintenanceInputError('Invalid inbound template planId');
+        return;
+    }
+    if (action === 'inboundtemplate.recover' || action === 'inboundtemplate.remove.plan') {
+        if (keys.length !== 1 || typeof payload.operationId !== 'string' || !INBOUND_TEMPLATE_ID32.test(payload.operationId))
+            throw new MaintenanceInputError('Invalid inbound template operationId');
+        return;
+    }
+    if (!keys.every(k => INBOUND_TEMPLATE_PLAN_KEYS.has(k)))
+        throw new MaintenanceInputError('Invalid inbound template plan fields');
+    if (typeof payload.templateId !== 'string' || !INBOUND_TEMPLATE_IDS.has(payload.templateId))
+        throw new MaintenanceInputError('Invalid inbound templateId');
+    if (typeof payload.profileUuid !== 'string' || !SSH_NODE_UUID.test(payload.profileUuid))
+        throw new MaintenanceInputError('Invalid inbound template profileUuid');
+
+    const rawNodes = payload.nodeUuids ?? (payload.nodeUuid !== undefined ? [payload.nodeUuid] : undefined);
+    if (!Array.isArray(rawNodes) || rawNodes.length === 0 || rawNodes.length > 8 ||
+        !rawNodes.every(n => typeof n === 'string' && SSH_NODE_UUID.test(n)) ||
+        new Set(rawNodes.map(n => n.toLowerCase())).size !== rawNodes.length)
+        throw new MaintenanceInputError('Invalid inbound template nodeUuids');
+
+    if (!Array.isArray(payload.squadUuids) || payload.squadUuids.length === 0 || payload.squadUuids.length > 32 ||
+        !payload.squadUuids.every(s => typeof s === 'string' && SSH_NODE_UUID.test(s)) ||
+        new Set(payload.squadUuids.map(s => s.toLowerCase())).size !== payload.squadUuids.length)
+        throw new MaintenanceInputError('Invalid inbound template squadUuids');
+
+    if (Object.hasOwn(payload, 'port')) {
+        if (typeof payload.port !== 'number' || !Number.isInteger(payload.port) || payload.port < 1 || payload.port > 65535)
+            throw new MaintenanceInputError('Invalid inbound template port');
+    }
+    if (Object.hasOwn(payload, 'listen') && payload.listen !== '') {
+        if (typeof payload.listen !== 'string' || !INBOUND_TEMPLATE_LISTENS.has(payload.listen))
+            throw new MaintenanceInputError('Invalid inbound template listen');
+    }
+    if (Object.hasOwn(payload, 'tag') && payload.tag !== '') {
+        if (typeof payload.tag !== 'string' || !INBOUND_TEMPLATE_TAG.test(payload.tag))
+            throw new MaintenanceInputError('Invalid inbound template tag');
+    }
+    if (Object.hasOwn(payload, 'remark') && payload.remark !== '') {
+        if (typeof payload.remark !== 'string' || payload.remark.trim().length > 80)
+            throw new MaintenanceInputError('Invalid inbound template remark');
+    }
+    if (Object.hasOwn(payload, 'domain') && payload.domain !== '') {
+        if (typeof payload.domain !== 'string' || !INBOUND_TEMPLATE_DOMAIN.test(payload.domain.trim()))
+            throw new MaintenanceInputError('Invalid inbound template domain');
+    }
+    if (Object.hasOwn(payload, 'realityTarget') && payload.realityTarget !== '') {
+        if (typeof payload.realityTarget !== 'string' || !INBOUND_TEMPLATE_HOST_PORT.test(payload.realityTarget.trim()))
+            throw new MaintenanceInputError('Invalid inbound template realityTarget');
+    }
+    if (Object.hasOwn(payload, 'serverNames')) {
+        if (!Array.isArray(payload.serverNames) || payload.serverNames.length > 8 ||
+            !payload.serverNames.every(s => typeof s === 'string' && INBOUND_TEMPLATE_DOMAIN.test(s.trim())))
+            throw new MaintenanceInputError('Invalid inbound template serverNames');
+    }
+    if (Object.hasOwn(payload, 'realityPrivateKey') && payload.realityPrivateKey !== '') {
+        if (typeof payload.realityPrivateKey !== 'string' || payload.realityPrivateKey.length > 128)
+            throw new MaintenanceInputError('Invalid inbound template realityPrivateKey');
+    }
+    if (Object.hasOwn(payload, 'shortIds')) {
+        if (!Array.isArray(payload.shortIds) || payload.shortIds.length > 8 ||
+            !payload.shortIds.every(s => typeof s === 'string' && INBOUND_TEMPLATE_SHORT_ID.test(s.trim())))
+            throw new MaintenanceInputError('Invalid inbound template shortIds');
+    }
+    for (const f of ['certificateFile', 'keyFile'] as const) {
+        if (Object.hasOwn(payload, f) && payload[f] !== '') {
+            const v = payload[f];
+            if (typeof v !== 'string' || !INBOUND_TEMPLATE_CERT.test(v) || v.includes('..'))
+                throw new MaintenanceInputError('Invalid inbound template certificate path');
+        }
+    }
+    if (Object.hasOwn(payload, 'path') && payload.path !== '') {
+        if (typeof payload.path !== 'string' || !INBOUND_TEMPLATE_PATH.test(payload.path) || payload.path.includes('..') || payload.path.includes('//'))
+            throw new MaintenanceInputError('Invalid inbound template path');
+    }
+    if (Object.hasOwn(payload, 'xhttpMode') && payload.xhttpMode !== '') {
+        if (typeof payload.xhttpMode !== 'string' || !INBOUND_TEMPLATE_XHTTP_MODES.has(payload.xhttpMode))
+            throw new MaintenanceInputError('Invalid inbound template xhttpMode');
+    }
+    if (Object.hasOwn(payload, 'hostHeader') && payload.hostHeader !== '') {
+        if (typeof payload.hostHeader !== 'string' || !INBOUND_TEMPLATE_DOMAIN.test(payload.hostHeader.trim()))
+            throw new MaintenanceInputError('Invalid inbound template hostHeader');
+    }
+    if (Object.hasOwn(payload, 'grpcServiceName') && payload.grpcServiceName !== '') {
+        if (typeof payload.grpcServiceName !== 'string' || !INBOUND_TEMPLATE_GRPC.test(payload.grpcServiceName))
+            throw new MaintenanceInputError('Invalid inbound template grpcServiceName');
+    }
+    if (Object.hasOwn(payload, 'ss2022Password') && payload.ss2022Password !== '') {
+        if (typeof payload.ss2022Password !== 'string' || payload.ss2022Password.length > 128)
+            throw new MaintenanceInputError('Invalid inbound template ss2022Password');
+    }
+    if (Object.hasOwn(payload, 'ssClassicMethod') && payload.ssClassicMethod !== '') {
+        if (typeof payload.ssClassicMethod !== 'string' || !INBOUND_TEMPLATE_SS_METHODS.has(payload.ssClassicMethod))
+            throw new MaintenanceInputError('Invalid inbound template ssClassicMethod');
+    }
+    if (Object.hasOwn(payload, 'fingerprint') && payload.fingerprint !== '' && payload.fingerprint !== null) {
+        if (typeof payload.fingerprint !== 'string' || !INBOUND_TEMPLATE_FINGERPRINTS.has(payload.fingerprint))
+            throw new MaintenanceInputError('Invalid inbound template fingerprint');
+    }
+    if (Object.hasOwn(payload, 'alpn') && payload.alpn !== '' && payload.alpn !== null) {
+        if (typeof payload.alpn !== 'string' || !INBOUND_TEMPLATE_ALPNS.has(payload.alpn))
+            throw new MaintenanceInputError('Invalid inbound template alpn');
+    }
+}
+
 const SUBSCRIPTION_OPERATION_ID = /^[a-f0-9]{32}$(?![\s\S])/;
 const SUBSCRIPTION_LEGACY_BACKUP = /^rules-\d{8}-\d{6}\.json$(?![\s\S])/;
 function validateSubscriptionOperation(action: MaintenanceAction, p: JsonRecord): void {
@@ -581,6 +777,7 @@ export function validateMaintenanceRequest(input: unknown): MaintenanceRequest {
     validateCertificateWizard(action, normalized.payload);
     validateWarp(action, normalized.payload);
     validateCdn4g(action, normalized.payload);
+    validateInboundTemplate(action, normalized.payload);
     validateSubscriptionOperation(action, normalized.payload);
     validateRestorePayload(action, normalized.payload);
     if ((action === 'backup.restore.cache.apply' || action === 'backup.restore.cache.recover') && !CACHE_MIGRATION_TRANSPORT_WRITES_ENABLED)
