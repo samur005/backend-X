@@ -23,7 +23,7 @@ env:
   VERSION: 3.4.11-x.46
   IMAGE: ghcr.io/samur005/backend-x
   BACKEND_COMMIT: 82b76eac9a960a845cc1eac1c6efa042abd51cfa
-  FRONTEND_COMMIT: f70bb79d0755e093c4b1c6c6618944083f3a6108
+  FRONTEND_COMMIT: b0d1b0ef295f298724dd115ab08f6e44c3a8e7c0
 jobs:
   frontend:
     if: github.repository == 'samur005/backend-X' && github.ref == 'refs/heads/release/3.4.11-x.46'
